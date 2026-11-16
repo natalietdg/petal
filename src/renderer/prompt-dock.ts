@@ -282,6 +282,7 @@ function renderMenu(): void {
   if (menu.subtitle) menuCard.append(el('p', 'mc-subtitle', menu.subtitle));
   const options = el('div', 'qc-options');
   for (const option of menu.options) {
+    if (option.heading) { options.append(el('p', 'mc-heading', option.label)); continue; }
     const b = el('button', 'qc-option mc-option');
     b.type = 'button';
     b.disabled = menuSent;

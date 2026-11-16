@@ -55,6 +55,24 @@ describe('parseBuiltinMenu', () => {
     expect(menu?.options.find((o) => o.focused)?.label).toBe('✘ notes-server');
     expect(menu?.options.at(-1)?.label).toBe('✔ claude-in-chrome');
     expect(menu?.options.some((o) => o.label === '→ Show unused connectors')).toBe(true);
+    expect(menu?.options.filter((o) => o.heading).map((o) => o.label))
+      .toEqual(['User MCPs (/Users/demo/.claude.json)', 'claude.ai', 'Built-in MCPs (always available)']);
+    expect(menu?.scrolled).toBe(false);
+  });
+
+  it('reads /mcp on a short pane: "↓ 8 more" is a scroll hint, not a server', () => {
+    const menu = parseBuiltinMenu(screen('builtin-mcp-short'));
+    expect(menu?.options.find((o) => o.focused)?.label).toBe('✘ second-brain');
+    expect(menu?.options.at(-1)?.label).toBe('✔ claude.ai Meetings');
+    expect(menu?.options.some((o) => o.label.includes('more'))).toBe(false);
+    expect(menu?.options.filter((o) => o.heading).map((o) => o.label)).toEqual(['User MCPs (/Users/demo/.claude.json)', 'claude.ai']);
+    expect(menu?.scrolled).toBe(true);
+  });
+
+  it('marks no headings on /memory or /model', () => {
+    for (const name of ['builtin-memory', 'builtin-model-team', 'builtin-model-api']) {
+      expect(parseBuiltinMenu(screen(name))?.options.some((o) => o.heading)).toBe(false);
+    }
   });
 
   it('reads the folder trust prompt', () => {

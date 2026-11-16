@@ -321,6 +321,7 @@ export interface MenuOption {
   description: string;
   current: boolean; // drawn with a trailing ✔
   focused: boolean; // the menu's ❯ cursor is on it
+  heading?: true; // a section label the cursor skips (/mcp's "claude.ai"), shown but never picked
 }
 
 // One of Claude Code's own menus (/model, /memory, /mcp, ...), read off the terminal.
@@ -336,7 +337,7 @@ const MENU_FOOTER_ENTER = /(?:^|· )Enter to (?!select\b)[a-z]/;
 const MENU_FOOTER_ESC = /· Esc to (?:cancel|exit|close)$/;
 const MENU_BORDER = /^\s*[─▔]{10,}|▔\s*$/;
 const MENU_MARK = /^[❯↓↑] /;
-const MENU_MORE = /^… \+\d+/;
+const MENU_MORE = /^(?:… \+\d+|[↓↑] \d+ more$)/; // "… +3 models" (/model), "↓ 8 more" (/mcp on a short pane)
 const MENU_NUMBER = /^(\d+)\.\s+(\S.*)$/;
 const MENU_SEARCH = /[╭⌕]/;
 const MENU_CURRENT = / ✔$/;
@@ -441,9 +442,9 @@ function parseFooterMenu(lines: readonly string[]): BuiltinMenu | null {
     const line = body[i] ?? '';
     const text = line.trim();
     if (kinds[i] === 'blank') continue;
+    if (MENU_MORE.test(text)) { scrolled = true; continue; }
     if (kinds[i] === 'deep') {
       const previous = options.at(-1);
-      if (MENU_MORE.test(text)) { scrolled = true; continue; }
       if (!previous) return null;
       previous.description = [previous.description, text].filter(Boolean).join(' ');
       continue;
@@ -456,10 +457,27 @@ function parseFooterMenu(lines: readonly string[]): BuiltinMenu | null {
   if (options.length < 2 || (!numbered && options.some((option) => option.number !== null))) return null;
   const firstNumber = options[0]?.number ?? 0;
   if (numbered && !options.every((option, i) => option.number === firstNumber + i)) return null;
+  if (!numbered) markHeadings(body.slice(first, last + 1), kinds.slice(first, last + 1), options);
 
   const head = body.slice(0, first).filter((line, i) => line.trim() && !cursors.includes(i)).map((line) => line.trim());
   const [title = '', ...rest] = head;
   return { title, subtitle: rest.join(' ').slice(0, MAX_SUBTITLE), options, numbered, scrolled };
+}
+
+// A section label opens a blank-separated group, has no second column and isn't the cursor row
+// (/mcp, 2.1.325: "User MCPs (...)", "claude.ai", "Built-in MCPs (always available)").
+function markHeadings(rows: readonly string[], kinds: readonly (MenuRow | null)[], options: MenuOption[]): void {
+  let at = 0;
+  let opensGroup = true;
+  for (const [i, row] of rows.entries()) {
+    const text = row.trim();
+    if (kinds[i] === 'blank') { opensGroup = true; continue; }
+    if (MENU_MORE.test(text) || kinds[i] === 'deep') continue;
+    const option = options[at];
+    at += 1;
+    if (option && opensGroup && !option.focused && !option.description && at < options.length) option.heading = true;
+    opensGroup = false;
+  }
 }
 
 // The bottom rows offer Esc (a footer may wrap onto a second row): some menu or prompt is waiting on her.

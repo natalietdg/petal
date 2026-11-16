@@ -1,0 +1,22 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+   Manage MCP servers
+   49 servers
+
+     User MCPs (/Users/demo/.claude.json)
+   ❯ ✘ second-brain
+
+     claude.ai
+     ✔ claude.ai [Production] Signoz   46 tools
+     ✔ claude.ai [Staging] Signoz      46 tools
+     ✔ claude.ai Atlassian Rovo        41 tools
+     ✔ claude.ai Claude Data           11 tools
+     ✔ claude.ai Claude Docs           8 tools
+     ✔ claude.ai Figma                 44 tools
+     ⚠ claude.ai Gmail                 needs authentication
+     ⚠ claude.ai Google Calendar       needs authentication
+     ✔ claude.ai Google Drive          14 tools
+     ✔ claude.ai Meetings              5 tools
+     ↓ 8 more
+   ※ Run claude --debug to see error logs
+   https://code.claude.com/docs/en/mcp for help
+   ↑/↓ to navigate · Enter to confirm · Esc to cancel

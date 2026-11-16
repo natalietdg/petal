@@ -161,5 +161,7 @@
   font: 600 11px var(--ui-font);
 }
 .mc-option[aria-current="true"] { border-color: var(--decide-ink); }
+.mc-heading { grid-column: 1 / -1; margin: 10px 0 2px; color: var(--muted); font: 600 11px var(--ui-font); text-transform: uppercase; letter-spacing: 0.04em; }
+.mc-heading:first-child { margin-top: 0; }
 .terminal-ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }
 .ta-text { margin: 0; font-weight: 600; }
