@@ -10,7 +10,9 @@ banner.hidden = true;
 const text = el('span', 'follow-banner-text');
 const stopButton = el('button', 'follow-stop', STOP_FOLLOWING);
 stopButton.type = 'button';
-banner.append(text, stopButton);
+const line = el('div', 'follow-banner-line'); // the reader column's measure, centred as #reader-head's
+line.append(text, stopButton);
+banner.append(line);
 byId('reader-head').after(banner);
 
 let following: { sessionId: string; title: string } | null = null;
