@@ -91,7 +91,7 @@
 /* The one status that asks for her: the only coloured card. */
 .board-item:has(> .board-card.waiting) { border-color: var(--decide-ink); background: var(--decide-wash); box-shadow: inset 4px 0 0 var(--decide-ink); }
 
-.board-card-top { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+.board-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; font-size: 12px; color: var(--muted); }
 .board-status { display: inline-flex; flex: none; align-items: center; gap: 6px; font-weight: 600; color: var(--reader-fg); }
 .board-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .board-status.working .board-dot { background: var(--reader-fg); animation: pulse 2.4s steps(3) infinite; }
@@ -153,7 +153,8 @@
 .board-reason { font-size: 13px; font-weight: 600; color: var(--decide-ink); }
 
 /* A card with agents and factory jobs: the jobs badge sits right after the agents one, not mid-row. */
-.board-agents + .board-jobs { margin-left: 0; }
+.board-agents + .board-jobs, .board-agents + .board-agents-running { margin-left: 0; }
+.board-agents-running { color: var(--watch-ink); background: var(--watch-pill); border-color: transparent; }
 
 
 /* Ended today: quieter cards in the same columns; each follows read-only. */
@@ -164,3 +165,61 @@
 .board-ended-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 14px; border: 1px dashed var(--rule); border-radius: 14px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .board-ended-card:hover { background: var(--code-bg); }
 .board-ended-card:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+/* By repo | By stage: one two-way switch in the head; By repo is the default. */
+.board-grouping { display: inline-flex; flex: none; border: 1px solid var(--rule); border-radius: 999px; }
+.board-grouping[hidden] { display: none; }
+.board-grouping-option { min-height: 24px; padding: 2px 12px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 13px var(--ui-font); cursor: pointer; }
+.board-grouping-option:hover { color: var(--reader-fg); }
+.board-grouping-option[aria-pressed="true"] { background: var(--code-bg); color: var(--reader-fg); }
+.board-grouping-option:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+
+/* The stage rail under Waiting on you: Research › Work › Test › Review › Ship, each a button. */
+.board-rail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; }
+.board-rail[hidden] { display: none; }
+.board-rail-step { min-height: 24px; padding: 2px 10px; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--reader-fg); font: 600 13px var(--ui-font); cursor: pointer; }
+.board-rail-step:hover { background: var(--code-bg); }
+.board-rail-step:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+.board-rail-sep { color: var(--muted); }
+@media (min-width: 1000px) { .board-rail { display: none; } } /* the four columns carry their own headers */
+
+/* By stage: four columns from 1000px, stacked sections below; each stage folds from its heading. */
+.board-grid.board-stages { grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 1000px) {
+  .board-grid.board-stages { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.board-stage { min-width: 0; }
+.board-stage-title { margin: 0 0 8px; font-size: 13px; }
+.board-stage-head { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 2px 0; border: none; background: none; color: var(--reader-fg); font: 600 13px var(--ui-font); cursor: pointer; }
+.board-stage-head::before { content: "▾"; width: 1em; color: var(--muted); }
+.board-stage-head[aria-expanded="false"]::before { content: "▸"; }
+.board-stage-head:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+.board-stage-cards { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.board-stage-cards[hidden] { display: none; }
+/* Not in a stage: one full-width row under the columns, so idle sessions can still be opened or closed. */
+.board-stage-idle { grid-column: 1 / -1; }
+.board-stage-idle .board-stage-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.board-stage-line { min-width: 0; overflow: hidden; font-size: 13px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.board-item:has(> .board-card.waiting) .board-stage-line { color: var(--decide-ink); font-weight: 600; }
+.board-stage-none { margin: 0; padding: 2px 0; font-size: 13px; color: var(--muted); }
+.board-stage-action { min-height: 24px; }
+.board-stage-action:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+
+/* "2 idle · show": idle sessions folded at the end of their repo group, on a line of their own. */
+.board-folded { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; list-style: none; font-size: 13px; color: var(--muted); }
+.board-folded-show { color: var(--link); text-decoration: underline; }
+.board-folded-show:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+
+/* Her ask and her move on every card (sessions-board.ts): the same lines the tab, reader and Waiting lane read. */
+.board-ask, .board-move { display: flex; gap: 6px; min-width: 0; font-size: 13px; }
+.board-move.board-reason { font-weight: 400; color: inherit; }
+.board-move.board-reason .board-label { color: var(--decide-ink); }
+.board-calls { font-size: 13px; }
+
+/* After review (board-stages-view.ts): each card wears its stage, Staging, Staging check or Prod. */
+.board-stage-chip { align-self: flex-start; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.board-stage-chip-staging { background: var(--watch-pill); color: var(--watch-ink); }
+.board-stage-chip-staging-check { background: var(--next-pill); color: var(--next-ink); }
+.board-stage-chip-prod { background: var(--done-pill); color: var(--done-ink); }
+.board-stage-actions { gap: 4px 10px; }
+.board-stage-item > .board-confirm, .board-stage-item > .board-note { margin: 6px 10px 8px; }

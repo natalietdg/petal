@@ -1,5 +1,6 @@
 // ⌘F: a find bar over the reader. Matches are painted with CSS highlights, so the replies' own nodes never change.
 import { byId, el } from './dom';
+import * as terminalFind from './terminal-find';
 
 const MATCH = 'petal-find';
 const CURRENT = 'petal-find-current';
@@ -176,4 +177,7 @@ previous.addEventListener('click', () => step(-1));
 next.addEventListener('click', () => step(1));
 close.addEventListener('click', closeBar);
 
-window.pastel.onFindInReader(open);
+// ⌘F searches the terminal when it has focus, else the reader.
+window.pastel.onFindInReader(() => {
+  if (!terminalFind.openForFocusedTerminal()) open();
+});

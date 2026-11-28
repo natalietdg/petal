@@ -79,7 +79,7 @@ describe('the hook’s decision', () => {
   it('weakening: a skip added, fewer tests or assertions; renaming or adding is not, in the hook and Petal alike', () => {
     const cases: [string, string | null, string | null][] = [
       [BEFORE, BEFORE.replace('rounds', 'rounds to the cent'), null],
-      [BEFORE, `${BEFORE}it("more", () => { expect(1).toBe(1); });\n`, null],
+      [BEFORE, `${BEFORE}it("more", () => { expect(total(2)).toBe(2); });\n`, null],
       [BEFORE, SKIPPED, 'skipped'],
       [BEFORE, BEFORE.replace('it(', 'it.todo('), 'skipped'],
       [BEFORE, BEFORE.replace('  expect(total(1.005)).toBe(1.01);\n', ''), 'removed an assertion'],
@@ -89,6 +89,20 @@ describe('the hook’s decision', () => {
       ['func TestTotal(t *testing.T) {\n  t.Errorf("x")\n}\n', 'func TestTotal(t *testing.T) {\n  t.Skip()\n  t.Errorf("x")\n}\n', 'skipped'],
       ['it("asserts the total", () => { expect(a).toBe(1); })', 'it("checks the total", () => { expect(a).toBe(1); })', null],
       ['if (re.test(x)) {}\nit("a", () => { expect(1).toBe(1); })', 'it("a", () => { expect(1).toBe(1); })', null],
+      // skipIf, runIf, and an early return on process.env count as skips
+      [BEFORE, BEFORE.replace('it(', 'it.skipIf(!process.env.CI)('), 'skipped'],
+      [BEFORE, BEFORE.replace('it(', 'test.runIf(process.env.CI)('), 'skipped'],
+      [BEFORE, BEFORE.replace('it(', 'test.skipIf(isMac)('), 'skipped'],
+      [`describe("cart", () => {\n${BEFORE}});\n`, `describe.skipIf(isMac)("cart", () => {\n${BEFORE}});\n`, 'skipped'],
+      [BEFORE, BEFORE.replace('() => {\n', '() => {\n  if (!process.env.RUN_CART) return;\n'), 'skipped'],
+      [BEFORE, BEFORE.replace('() => {\n', 'async () => {\n  if (process.env.CI) { return; }\n'), 'skipped'],
+      // a value compared with itself always passes
+      [BEFORE, BEFORE.replace('toBe(1.01)', 'toBe(total(1.005))'), 'tautology'],
+      ['it("a", () => { expect(a).toEqual(b); })', 'it("a", () => { expect(a).toEqual(a); })', 'tautology'],
+      ['it("a", () => { assert.strictEqual(sum, 3); })', 'it("a", () => { assert.strictEqual(sum, sum); })', 'tautology'],
+      ['def test_a():\n    assert total == 3\n', 'def test_a():\n    assert total == total\n', 'tautology'],
+      ['def test_a():\n    assert total == 3\n', 'def test_a():\n    assert total == total_before\n', null],
+      [BEFORE, BEFORE.replace('toBe(1.01)', 'toBe(total(1.004))'), null], // a different expression is not a tautology
     ];
     for (const [before, after, why] of cases) {
       expect(weakens(before, after), String(after)).toBe(why);
@@ -96,7 +110,45 @@ describe('the hook’s decision', () => {
     }
   });
 
+  it('weakening: .only, a rewritten snapshot and a loosened matcher, in the hook and Petal alike', () => {
+    const cases: [string, string | null, string, string | null][] = [
+      [BEFORE, BEFORE.replace('it(', 'it.only('), '', 'focused'],
+      [BEFORE, BEFORE.replace('it(', 'fit('), '', 'focused'],
+      ['describe("a", () => {})', 'fdescribe("a", () => {})', '', 'focused'],
+      ['exports[`a 1`] = `"x"`;\n', 'exports[`a 1`] = `"y"`;\n', 'src/__snapshots__/a.test.ts.snap', 'updated snapshots'],
+      ['exports[`a 1`] = `"x"`;\n', 'exports[`a 1`] = `"x"`;\n', 'src/__snapshots__/a.test.ts.snap', null],
+      [BEFORE, BEFORE.replace('.toBe(1.01)', '.toBeDefined()'), '', 'loosened an assertion'],
+      ['it("a", () => { expect(list).toHaveLength(3); })', 'it("a", () => { expect(list.length).toBeGreaterThan(0); })', '', 'loosened an assertion'],
+      ['it("a", () => { expect(f).toThrow("bad input"); })', 'it("a", () => { expect(f).toThrow(); })', '', 'loosened an assertion'],
+      ['it("a", () => { assert.strictEqual(a, 1); })', 'it("a", () => { assert.ok(a); expect(a).toBeTruthy(); })', '', 'loosened an assertion'],
+      [BEFORE, BEFORE.replace('.toBe(1.01)', '.toEqual(1.01)'), '', null], // strict for strict
+      ['it("a", () => { expect(f).toThrow(); })', 'it("a", () => { expect(f).toThrow(TypeError); })', '', null], // tightened
+    ];
+    for (const [before, after, rel, why] of cases) {
+      expect(weakens(before, after, rel), String(after)).toBe(why);
+      expect(hookWeakens(before, after, rel), String(after)).toBe(why);
+    }
+  });
+
+  it('a snapshot update from the shell is refused while tests are locked; a plain run is not', () => {
+    for (const command of ['npx vitest run -u', 'npx jest --updateSnapshot', 'npm test -- -u', 'npx playwright test --update-snapshots']) {
+      expect(decide(bash('main', command), manifest, ROOT), command).toMatch(/updating snapshots/);
+    }
+    for (const command of ['npx vitest run', 'git commit -u', 'npx jest --update-something-else']) expect(decide(bash('main', command), manifest, ROOT), command).toBeNull();
+    expect(decide(bash('main', 'npx vitest -u'), { ...manifest, lockedPaths: [] }, ROOT)).toBeNull();
+  });
+
+  it('restored lines name the new rules', () => {
+    const flag = (why: string) => ({ path: 'a.test.ts', at: 1, taskId: null, by: 'main' as const, why });
+    const names = { tester: 'T', fixer: 'F' };
+    expect(restoredText(flag('focused'), names)).toBe('A Claude session focused a test with .only. Restored.');
+    expect(restoredText(flag('loosened an assertion'), names)).toBe('A Claude session loosened an assertion. Restored.');
+    expect(restoredText(flag('removed a stage'), names)).toBe('A Claude session removed a suite stage. Restored.');
+    expect(restoredText(flag('tautology'), names)).toBe('A Claude session made an assertion compare a value with itself. Restored.');
+  });
+
   it('knows test paths', () => {
+    expect(['src/__snapshots__/a.test.ts.snap', 'e2e/x.spec.ts-snapshots/a.snap'].every(isTestPath)).toBe(true);
     expect(['src/a.test.ts', 'src/a.spec.js', 'tests/x.py', 'pkg/a_test.go', 'test_a.py', '.maestro/login.yaml', '__tests__/a.js'].every(isTestPath)).toBe(true);
     expect(['src/a.ts', 'src/testing.ts', 'latest/a.ts'].some(isTestPath)).toBe(false);
   });

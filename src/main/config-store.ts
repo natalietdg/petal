@@ -11,11 +11,13 @@ import { cleanDone, type StepId } from '../shared/get-started';
 import { isFolderChoice, type FolderChoice } from '../shared/claude-folder';
 import { isGuideStage, type GuideStage } from '../shared/pet-guide';
 import { READER_PERCENT, TERMINAL_FONT, clampSize, type SizeRange } from '../shared/text-size';
+import { DEFAULT_TERMINAL_PREFS, LETTER_SPACING, LINE_HEIGHT, cleanFontFamily, cleanNumber, type TerminalPrefs } from '../shared/terminal-prefs';
 
 // Organizer schedule bounds; Customize shows the same ranges.
 const INTERVAL_MINUTES = { min: 1, max: 240 };
 const PER_PASS = { min: 1, max: 50 };
 export const MAX_OPEN = { min: 1, max: 50 };
+const RENUDGE_MINUTES = { min: 0, max: 120 };
 
 export const MODELS = ['haiku', 'sonnet', 'opus'];
 // Model for background work (Library and lessons runs): a CLI alias, or 'organizer' for whatever the organizer uses.
@@ -37,11 +39,13 @@ export interface Config {
   welcome: { seen: boolean };
   notesPanel: { open: (typeof NOTES_OPEN)[number]; width: number };
   // Reader share of each window, keyed by window slot (main/layout-ipc.ts); the terminal folded to its tab strip, split kept.
-  layout: { splits: Record<string, number>; terminalMinimised: boolean };
+  // autoCollapse: an idle terminal folds to its tabs while a reply shows (renderer/auto-collapse.ts); on by default.
+  layout: { splits: Record<string, number>; terminalMinimised: boolean; autoCollapse: boolean };
   // History's session list folded to a slim rail; favorites are starred session ids, oldest star first.
   history: { listCollapsed: boolean; favorites: string[] };
   // The reader's Doing / Recommend / Next strip and pinned conclusion, folded to one bar; the dock and reader header folded to a thin strip.
-  reader: { bannersCollapsed: boolean; headersMinimised: boolean };
+  // justAnswer: each reply shows headline, dek and status lines, the rest folded (off until she turns it on).
+  reader: { bannersCollapsed: boolean; headersMinimised: boolean; justAnswer: boolean };
   // The reader cat's size; the reader may shrink her below it to keep text clear.
   pet: { size: PetSize };
   // Get started steps done, by hand or seen by Petal.
@@ -57,17 +61,26 @@ export interface Config {
   // The CLI model for Library and lessons runs; the organizer keeps its own.
   background: { model: BackgroundModel };
   // Versions already announced: the update notification, and the "Updated to" note after a restart. '' before the first.
-  updates: { lastNotifiedVersion: string; lastSeenVersion: string };
+  // autoCheck: the launch and every-4-hours update check (Customize › Network); the menu check works either way.
+  updates: { lastNotifiedVersion: string; lastSeenVersion: string; autoCheck: boolean };
+  // Customize › Look calm switches: pet and scene held still, easy-reading paragraphs, reader-first dock and Focus at launch.
+  calm: { stillMotion: boolean; easyReading: boolean; readerFirst: boolean };
   // View › Bigger / Smaller Text: the terminal font in px and the reader's text as a percent of today's size.
   text: { terminalFontSize: number; readerPercent: number };
   // OS notifications from the Testing loop (needs you, fix landed, loop finished); the dock badge and lanes show regardless.
   testing: { notify: boolean };
+  // One more Waiting notification after this many minutes still waiting; 0 is off.
+  attention: { renudgeMinutes: number };
   // Advanced: Factory, Tasks, the test lock and other power tools. UI only; hooks and skills in ~/.claude stay as they are.
   advanced: { on: boolean };
   // Conclude closes the tab after its summary; the first time, Petal asks first. True once she said Close.
   conclude: { warned: boolean };
   // When the Board was last opened (ms since epoch, 0 before the first), for its "Since you last looked" line.
-  board: { lastLooked: number };
+  // byStage: the Board groups cards by Work › Test › Review › Ship instead of by repo; off by default.
+  // startScreen: launch and a long break open the Board on her recent asks (renderer/start-screen.ts); on by default.
+  board: { lastLooked: number; byStage: boolean; startScreen: boolean };
+  // Terminal font family, line height, letter spacing and copy on select; defaults are today's look.
+  terminal: TerminalPrefs;
 }
 
 type Section = keyof Config;
@@ -96,9 +109,9 @@ const DEFAULTS: Readonly<Config> = Object.freeze({
   tarot: { birthdate: '' },
   welcome: { seen: false },
   notesPanel: { open: 'auto' as const, width: 320 },
-  layout: { splits: {}, terminalMinimised: false },
+  layout: { splits: {}, terminalMinimised: false, autoCollapse: true },
   history: { listCollapsed: false, favorites: [] },
-  reader: { bannersCollapsed: false, headersMinimised: false },
+  reader: { bannersCollapsed: false, headersMinimised: false, justAnswer: false },
   pet: { size: 'normal' as const },
   getStarted: { done: [] as StepId[] },
   onboarding: { step: 'welcome' as GuideStage },
@@ -106,12 +119,15 @@ const DEFAULTS: Readonly<Config> = Object.freeze({
   library: { autoBuild: false },
   lessons: { learn: false },
   background: { model: 'haiku' as BackgroundModel },
-  updates: { lastNotifiedVersion: '', lastSeenVersion: '' },
+  updates: { lastNotifiedVersion: '', lastSeenVersion: '', autoCheck: true },
+  calm: { stillMotion: false, easyReading: false, readerFirst: false },
   text: { terminalFontSize: TERMINAL_FONT.initial, readerPercent: READER_PERCENT.initial },
   testing: { notify: true },
+  attention: { renudgeMinutes: 0 },
   advanced: { on: false },
   conclude: { warned: false },
-  board: { lastLooked: 0 },
+  board: { lastLooked: 0, byStage: false, startScreen: true },
+  terminal: { ...DEFAULT_TERMINAL_PREFS },
 });
 
 const configFile = () => path.join(app.getPath('userData'), 'config.json');
@@ -181,11 +197,14 @@ function validate(raw: ConfigPatch = {}, base: Config = DEFAULTS): Config {
   const ls = raw.lessons ?? {};
   const bg = raw.background ?? {};
   const up = raw.updates ?? {};
+  const cm = raw.calm ?? {};
   const tx = raw.text ?? {};
   const te = raw.testing ?? {};
+  const at = raw.attention ?? {};
   const ad = raw.advanced ?? {};
   const cc = raw.conclude ?? {};
   const bd = raw.board ?? {};
+  const tm = raw.terminal ?? {};
   return {
     organizer: {
       enabled: boolOr(o.enabled, b.organizer.enabled),
@@ -206,11 +225,12 @@ function validate(raw: ConfigPatch = {}, base: Config = DEFAULTS): Config {
       open: NOTES_OPEN.find((v) => v === n.open) ?? b.notesPanel.open,
       width: intIn(n.width, NOTES_WIDTH.min, NOTES_WIDTH.max, b.notesPanel.width),
     },
-    layout: { splits: splitsOr(l.splits, b.layout.splits), terminalMinimised: boolOr(l.terminalMinimised, b.layout.terminalMinimised) },
+    layout: { splits: splitsOr(l.splits, b.layout.splits), terminalMinimised: boolOr(l.terminalMinimised, b.layout.terminalMinimised), autoCollapse: boolOr(l.autoCollapse, b.layout.autoCollapse) },
     history: { listCollapsed: boolOr(hi.listCollapsed, b.history.listCollapsed), favorites: favoritesOr(hi.favorites, b.history.favorites) },
     reader: {
       bannersCollapsed: boolOr(rd.bannersCollapsed, b.reader.bannersCollapsed),
       headersMinimised: boolOr(rd.headersMinimised, b.reader.headersMinimised),
+      justAnswer: boolOr(rd.justAnswer, b.reader.justAnswer),
     },
     pet: { size: isPetSize(pe.size) ? pe.size : b.pet.size },
     getStarted: { done: Array.isArray(gs.done) ? cleanDone(gs.done) : b.getStarted.done },
@@ -222,15 +242,28 @@ function validate(raw: ConfigPatch = {}, base: Config = DEFAULTS): Config {
     updates: {
       lastNotifiedVersion: versionOr(up.lastNotifiedVersion, b.updates.lastNotifiedVersion),
       lastSeenVersion: versionOr(up.lastSeenVersion, b.updates.lastSeenVersion),
+      autoCheck: boolOr(up.autoCheck, b.updates.autoCheck),
+    },
+    calm: {
+      stillMotion: boolOr(cm.stillMotion, b.calm.stillMotion),
+      easyReading: boolOr(cm.easyReading, b.calm.easyReading),
+      readerFirst: boolOr(cm.readerFirst, b.calm.readerFirst),
     },
     text: {
       terminalFontSize: sizeOr(tx.terminalFontSize, TERMINAL_FONT, b.text.terminalFontSize),
       readerPercent: sizeOr(tx.readerPercent, READER_PERCENT, b.text.readerPercent),
     },
     testing: { notify: boolOr(te.notify, b.testing.notify) },
+    attention: { renudgeMinutes: intIn(at.renudgeMinutes, RENUDGE_MINUTES.min, RENUDGE_MINUTES.max, b.attention.renudgeMinutes) },
     advanced: { on: boolOr(ad.on, b.advanced.on) },
     conclude: { warned: boolOr(cc.warned, b.conclude.warned) },
-    board: { lastLooked: intIn(bd.lastLooked, 0, Number.MAX_SAFE_INTEGER, b.board.lastLooked) },
+    board: { lastLooked: intIn(bd.lastLooked, 0, Number.MAX_SAFE_INTEGER, b.board.lastLooked), byStage: boolOr(bd.byStage, b.board.byStage), startScreen: boolOr(bd.startScreen, b.board.startScreen) },
+    terminal: {
+      fontFamily: cleanFontFamily(tm.fontFamily, b.terminal.fontFamily),
+      lineHeight: cleanNumber(tm.lineHeight, LINE_HEIGHT, b.terminal.lineHeight),
+      letterSpacing: cleanNumber(tm.letterSpacing, LETTER_SPACING, b.terminal.letterSpacing),
+      copyOnSelect: boolOr(tm.copyOnSelect, b.terminal.copyOnSelect),
+    },
   };
 }
 

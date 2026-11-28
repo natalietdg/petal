@@ -23,13 +23,25 @@ const nameOf = (s: { sessionId: string; cwd: string }): string => sessionTitleFo
 // Snapshot runs never signal anything: the close path runs up to the signal, then stops.
 const snapshotTerminate = (): never => { throw new Error('Snapshot run: no signal sent.'); };
 
+// A plain tick from another window shouldn't wipe the Board's running counts while the Board still asks for them.
+export const BOARD_FRESH_MS = 10_000;
+let lastDetailedAt = Number.NEGATIVE_INFINITY;
+
+// Remembers a detailed tick; says whether the running counts are stale enough to clear on a plain one.
+export function noteSnapshotTick(detailed: boolean, now = Date.now()): { clearRunning: boolean } {
+  if (detailed) lastDetailedAt = now;
+  return { clearRunning: !detailed && now - lastDetailedAt >= BOARD_FRESH_MS };
+}
+
 export function registerSessionsIpc({ activeSession }: { activeSession: ActiveSession }): void {
   handle('sessions:snapshot', async (event, { detailed, expandedIds, board }) => {
+    const tick = noteSnapshotTick(detailed === true);
     const live = panelSessions();
     const own = activeSession(event.sender.id)?.feed.session;
     const known = isSnapshotRun() ? [] : await resolveLinks(live);
     const base = sessionsMonitor.snapshot({ detailed, expandedIds, ownSessionId: own?.sessionId, nameOf }, live, subagentsDirOf, known);
     if (base.rows) needsYouHub.setChildren(base.rows, base.orphans ?? []);
+    else if (tick.clearRunning) needsYouHub.clearRunning();
     const inPetal = needsYouHub.inPetal();
     const watchOutside = !isSnapshotRun() || panelFixture.outside === true;
     const outsideNow = watchOutside ? outsideSignals(live, inPetal, nameOf) : [];

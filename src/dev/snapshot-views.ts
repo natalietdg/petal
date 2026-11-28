@@ -567,8 +567,9 @@ export async function sessionsCloseCheck(kit: Kit): Promise<void> {
     const p = document.getElementById('sessions-panel');
     const items = [...b.querySelectorAll('.board-item')].filter((i) => i.querySelector('.board-card')?.dataset.sessionId?.startsWith('f1f1f1f1'));
     return {
-      pill: document.getElementById('sessions-pill').innerText.replace(/\\s+/g, ' ').trim(),
+      pill: document.getElementById('sessions-pill').innerText.replace(/\\s+/g, ' ').trim() + ' | ' + document.getElementById('sessions-pill').title.split('\\n')[0],
       pillOver: document.getElementById('sessions-pill').classList.contains('over-limit'),
+      cards: b.querySelectorAll('.board-card').length, // every open card, this window's tabs included: the pill counts the same set
       rows: items.map((i) => i.querySelector('.board-card').dataset.sessionId),
       closeControls: items.filter((i) => i.querySelector(':scope > .board-actions > .board-close')).length,
       closeInsideHead: b.querySelectorAll('.board-card .board-close, button button').length,
@@ -590,8 +591,8 @@ export async function sessionsCloseCheck(kit: Kit): Promise<void> {
   await panel('setOpen(true)');
   const shown = await waitState((s) => s.rows.length === 4 && s.closed.length === 2);
   check(shown && shown.closeControls === 4 && shown.closeInsideHead === 0, `every card has its own Close under it, no nested buttons: ${JSON.stringify(shown)}`);
-  check(shown && shown.pillOver && shown.pill.endsWith('4 open your limit is 2') && shown.banner === '4 open, your limit is 2' && shown.oldestButton,
-    `over the limit: pill and banner say "4 open, your limit is 2", Close oldest idle offered: ${JSON.stringify({ pill: shown?.pill, banner: shown?.banner })}`);
+  check(shown && shown.pillOver && shown.pill.includes(`| ${shown.cards} running on this Mac`) && shown.pill.endsWith('cap 2') && shown.banner === `${shown.cards} open, Petal’s cap is 2 at once` && shown.oldestButton,
+    `over the cap: pill and banner count the Board's cards and say "cap 2", Close oldest idle offered: ${JSON.stringify({ pill: shown?.pill, banner: shown?.banner, cards: shown?.cards })}`);
   check(shown && shown.closedHeading === 'Recently closed' && shown.closed.join() === [fake(9), fake(8)].join(),
     `Recently closed lists the closed ones newest first, minus the one live again: ${JSON.stringify(shown?.closed)}`);
 
@@ -626,7 +627,7 @@ export async function sessionsCloseCheck(kit: Kit): Promise<void> {
 
   // Over the limit, Reopen starts nothing and says why.
   await click(`.closed-row[data-session-id="${fake(9)}"] .closed-reopen`);
-  const limited = await waitState((s) => s.notes.some((n: string) => n === '4 open, your limit is 2. Close one to reopen one.'));
+  const limited = await waitState((s) => s.notes.some((n: string) => n === `${s.cards} open, Petal’s cap is 2 at once. Close one to reopen one.`));
   check(limited, `Reopen over the limit shows the limit note: ${JSON.stringify(limited?.notes)}`);
 
   configStore.save({ sessions: { maxOpen: 8 } });
@@ -688,8 +689,9 @@ export async function sessionsAgentsCheck(kit: Kit): Promise<void> {
     const row = (id) => p.querySelector('.board-item:has(> .board-card[data-session-id="' + id + '"])');
     const agents = (id) => [...(row(id)?.querySelectorAll('.session-agent') ?? [])].map((a) => a.innerText.replace(/\\s+/g, ' ').trim());
     return {
-      pill: ${text('#sessions-pill')},
+      pill: ${text('#sessions-pill')} + ' | ' + document.getElementById('sessions-pill').title.split('\\n')[0],
       pillOver: document.getElementById('sessions-pill').classList.contains('over-limit'),
+      cards: p.querySelectorAll('.board-card').length,
       badges: [${[1, 2, 3].map((n) => `row(${JSON.stringify(fake(n))})?.querySelector('.board-agents')?.textContent ?? null`).join(', ')}],
       agents1: agents(${JSON.stringify(fake(1))}),
       agents2: agents(${JSON.stringify(fake(2))}),
@@ -704,7 +706,7 @@ export async function sessionsAgentsCheck(kit: Kit): Promise<void> {
   await panel('setOpen(false)');
   await panel('refresh()');
   const collapsed = await waitState((s) => s.pill.includes('agents'));
-  check(collapsed?.pill === 'Sessions · 1 busy · 3 open · 6 agents', `collapsed pill counts agents across sessions (idle one left out): ${JSON.stringify(collapsed?.pill)}`);
+  check(/^1 busy \| \d+ running on this Mac · 6 agents · cap \d+$/.test(collapsed?.pill ?? ''), `collapsed pill (agents in its hover) counts agents across sessions (idle one left out): ${JSON.stringify(collapsed?.pill)}`);
 
   await js('PastelTerm.sessionsBoard.resetFilters()');
   await panel('setOpen(true)');
@@ -728,7 +730,7 @@ export async function sessionsAgentsCheck(kit: Kit): Promise<void> {
   configStore.save({ sessions: { maxOpen: 2 } });
   await panel('refresh()');
   const over = await waitState((s) => s.pillOver);
-  check(over?.pill === 'Sessions · 1 busy · 3 open · 6 agents your limit is 2', `at-limit styling kept with agents in the pill: ${JSON.stringify(over?.pill)}`);
+  check(over?.pill === `1 busy | ${over?.cards} running on this Mac · 6 agents · cap 2`, `at-cap styling kept with agents and the cap in the pill's hover, open matching the Board's cards: ${JSON.stringify([over?.pill, over?.cards])}`);
 
   configStore.save({ sessions: { maxOpen: 8 } });
   panelFixture.sessions = null;

@@ -1,11 +1,13 @@
 // The Testing tab's pieces, built from data: a suite's stage strip, a stage's grouped results, history with its trend,
 // and what the project tests with. testing.ts owns the state and wires the handlers passed in here.
 import { el } from './dom';
-import { groupByFile, passRate, type SuiteRun, type StageConfig, type StackItem, type StageResult, type StageStatus, type TestCase } from '../shared/testing';
+import { groupByFile, lastPathPart, noPerTestResults, passRate, type SuiteRun, type StageConfig, type StackItem, type StageResult, type StageStatus, type TestCase } from '../shared/testing';
 import { chartRuns, resultText, runDuration, runTitle, runWhy, shortCommand, type HistoryDay, type RunRow } from '../shared/testing-history';
+import { commitText, testChangesText, testKey } from '../shared/testing-trust';
 
 const TREND_RUNS = 20;
-const STATUS_WORD: Record<StageStatus, string> = { waiting: 'Not run', running: 'Running', passed: 'Passed', failed: 'Failed', skipped: 'Skipped', stopped: 'Stopped' };
+const STATUS_WORD: Record<StageStatus, string> = { waiting: 'Not run', running: 'Running', passed: 'Passed', failed: 'Failed', skipped: 'Skipped', stopped: 'Stopped', inconclusive: 'Inconclusive' };
+const EXPECTED_LINES = 40; // a longer expected/received block opens with Show all
 
 export function duration(ms: number | null): string {
   if (ms === null) return '';
@@ -50,7 +52,7 @@ export function suiteStrip(suite: { stages: StageConfig[] }, resultOf: (stageId:
     chip.dataset.stage = stage.id;
     chip.setAttribute('aria-pressed', String(stage.id === selected));
     chip.title = stage.command;
-    const meta = [STATUS_WORD[status], duration(result?.durationMs ?? null), result && (result.counts.failed || result.counts.passed) ? `${result.counts.failed ? `${result.counts.failed} failed` : `${result.counts.passed} passed`}` : ''].filter(Boolean).join(' · ');
+    const meta = [STATUS_WORD[status], duration(result?.durationMs ?? null), result?.inconclusive ?? (result && (result.counts.failed || result.counts.passed) ? `${result.counts.failed ? `${result.counts.failed} failed` : `${result.counts.passed} passed`}` : '')].filter(Boolean).join(' · ');
     chip.append(statusDot(status), el('span', 'tst-stage-text'));
     chip.lastElementChild?.append(el('span', 'tst-stage-name', stage.name), el('span', 'tst-stage-meta', meta));
     chip.setAttribute('aria-label', `Stage ${i + 1}, ${stage.name}: ${meta}`);
@@ -70,7 +72,15 @@ export function suiteStrip(suite: { stages: StageConfig[] }, resultOf: (stageId:
 // ---- One stage's results: a summary bar, then groups by file with failures first and open.
 // fixer: this task's bug fix agent; session: pasted into this tab's Claude, as before.
 export type FixWhere = 'fixer' | 'session';
-export interface ResultHandlers { fixTest: (stage: StageResult, test: TestCase, where: FixWhere) => void; fixStage: (stage: StageResult, where: FixWhere) => void; fixEstimate?: (stage: StageResult) => string | null }
+export interface ResultHandlers {
+  fixTest: (stage: StageResult, test: TestCase, where: FixWhere) => void;
+  fixStage: (stage: StageResult, where: FixWhere) => void;
+  fixEstimate?: (stage: StageResult) => string | null;
+  openFile?: (file: string, line: number | null) => void; // file:line and traces, through main's open-file
+  rerun?: (stage: StageResult, test: TestCase) => void; // only for a suite stage's test
+  firstFailed?: (test: TestCase) => string; // "first failed at abc1234 · session X"
+  quarantined?: ReadonlySet<string>;
+}
 
 // The send to the bug fix agent, with the paste into this session as a small link beside it.
 function fixActions(label: string, title: string, fix: (where: FixWhere) => void, stage: boolean, estimate: string | null = null): HTMLElement {
@@ -92,27 +102,92 @@ function summaryBar(stage: StageResult, run: SuiteRun, handlers: ResultHandlers)
   const bar = el('div', `tst-sumbar is-${stage.status}`);
   const counts = el('div', 'tst-counts');
   const pill = (n: number, word: string, cls: string) => { const p = el('span', `tst-count ${cls}`); p.append(el('strong', null, String(n)), ` ${word}`); return p; };
-  counts.append(pill(stage.counts.passed, 'passed', 'is-passed'), pill(stage.counts.failed, 'failed', 'is-failed'), pill(stage.counts.skipped, 'skipped', 'is-skipped'));
+  const bare = noPerTestResults(stage.counts);
+  if (!bare) counts.append(pill(stage.counts.passed, 'passed', 'is-passed'), pill(stage.counts.failed, 'failed', 'is-failed'), pill(stage.counts.skipped, 'skipped', 'is-skipped'));
+  if (stage.counts.flaky) counts.append(pill(stage.counts.flaky, 'flaky', 'is-flaky'));
+  if (stage.quarantined) counts.append(pill(stage.quarantined, 'quarantined', 'is-quarantined'));
+  const word = bare && stage.status === 'passed' ? 'Passed (no per-test results)' : STATUS_WORD[stage.status];
   const facts = el('p', 'tst-facts');
-  facts.append(el('span', 'tst-status-word', STATUS_WORD[stage.status]), ...[duration(stage.durationMs), when(run.startedAt), byLabel(run)].filter(Boolean).map((t) => el('span', null, t)));
+  facts.append(el('span', 'tst-status-word', word), ...[duration(stage.durationMs), when(run.startedAt), byLabel(run), commitText(run.commit) && `at ${commitText(run.commit)}`].filter(Boolean).map((t) => el('span', null, t)));
   const command = el('code', 'tst-command', stage.command);
-  bar.append(counts, facts, command);
+  bar.append(...(bare ? [] : [counts]), facts, command);
+  if (stage.inconclusive) bar.append(el('p', 'tst-inconclusive', `Not green: ${stage.inconclusive.replace(/\.$/, '')}.`));
   if (stage.status === 'failed') bar.append(fixActions('Send to bug fix agent', 'Send the failing tests and their output to this task’s bug fix agent', (where) => handlers.fixStage(stage, where), true, handlers.fixEstimate?.(stage) ?? null));
   return bar;
+}
+
+const smallButton = (label: string, cls: string, title: string, onClick: () => void): HTMLButtonElement => {
+  const b = el('button', `tst-link ${cls}`, label);
+  b.type = 'button';
+  b.title = title;
+  b.addEventListener('click', onClick);
+  return b;
+};
+
+// "src/auth.test.ts:13", which opens the file; the class-named group's real file when the reporter gave one.
+function locationButton(test: TestCase, open: (file: string, line: number | null) => void): HTMLElement | null {
+  const file = test.source ?? (/\.[a-z0-9]+$/i.test(test.file) ? test.file : null);
+  if (!file) return null;
+  const where = `${file}${test.line ? `:${test.line}` : ''}`;
+  const b = smallButton(where, 'tst-where', `Open ${file} in your editor`, () => open(file, test.line ?? null));
+  b.setAttribute('aria-label', `Open ${where}`);
+  return b;
+}
+
+// The expected/received block, whole; a long one shows its first lines until Show all.
+function expectedBlock(text: string, name: string): HTMLElement {
+  const box = el('div', 'tst-expected');
+  const lines = text.split('\n');
+  const pre = el('pre', 'tst-failure tst-expected-text');
+  pre.tabIndex = 0;
+  pre.setAttribute('aria-label', `Expected and received for ${name}`);
+  const code = el('code', null, lines.length > EXPECTED_LINES ? lines.slice(0, EXPECTED_LINES).join('\n') : text);
+  pre.append(code);
+  box.append(pre);
+  if (lines.length > EXPECTED_LINES) {
+    const all = smallButton(`Show all ${lines.length} lines`, 'tst-show-all', 'Show the whole expected and received block', () => { code.textContent = text; all.remove(); });
+    box.append(all);
+  }
+  return box;
 }
 
 function testRow(stage: StageResult, test: TestCase, handlers: ResultHandlers): HTMLElement {
   const row = el('li', `tst-row is-${test.status}`);
   const line = el('div', 'tst-row-line');
   line.append(statusDot(test.status, test.status), el('span', 'tst-row-name', test.name), el('span', 'tst-row-time', duration(test.durationMs)));
+  if (handlers.quarantined?.has(testKey(test))) line.append(el('span', 'tst-tag is-quarantined', 'Quarantined'));
+  if (test.status === 'flaky') line.append(el('span', 'tst-tag is-flaky', 'Flaky'));
   row.append(line);
   if (test.status === 'failed') {
-    if (test.failure) {
+    const open = handlers.openFile;
+    const where = open ? locationButton(test, open) : null;
+    const first = handlers.firstFailed?.(test) ?? '';
+    if (where || first) {
+      const head = el('p', 'tst-row-where');
+      if (where) head.append(where);
+      if (first) head.append(el('span', 'tst-first-failed', first));
+      row.append(head);
+    }
+    if (test.expected) row.append(expectedBlock(test.expected, test.name));
+    if (test.failure && !test.expected) {
       const pre = el('pre', 'tst-failure');
       pre.append(el('code', null, test.failure));
       pre.tabIndex = 0;
       pre.setAttribute('aria-label', `Failure output for ${test.name}`);
       row.append(pre);
+    }
+    const tools = el('div', 'tst-row-tools');
+    const rerun = handlers.rerun;
+    if (rerun && stage.stageId) tools.append(smallButton('Rerun this test', 'tst-rerun', 'Run just this test in a new tab, with no agent', () => rerun(stage, test)));
+    const trace = test.attachments?.find((a) => a.name === 'trace');
+    if (trace && open) tools.append(smallButton('Open trace', 'tst-trace', trace.path, () => open(trace.path, null)));
+    if (tools.childElementCount) row.append(tools);
+    if (test.failure && test.expected) {
+      const more = el('details', 'tst-full-failure');
+      const pre = el('pre', 'tst-failure');
+      pre.append(el('code', null, test.failure));
+      more.append(el('summary', null, 'Full output'), pre);
+      row.append(more);
     }
     row.append(fixActions('Send this test to bug fix agent', 'Send this test and its failure to this task’s bug fix agent', (where) => handlers.fixTest(stage, test, where), false));
   }
@@ -133,7 +208,9 @@ export function stageResults(stage: StageResult | null, run: SuiteRun | null, ha
     details.open = group.failed;
     const summary = el('summary', 'tst-group-head');
     const tally = [group.counts.failed && `${group.counts.failed} failed`, group.counts.passed && `${group.counts.passed} passed`, group.counts.skipped && `${group.counts.skipped} skipped`].filter(Boolean).join(' · ');
-    summary.append(statusDot(group.failed ? 'failed' : group.counts.passed ? 'passed' : 'skipped'), el('span', 'tst-group-file', group.file), el('span', 'tst-group-tally', tally));
+    const file = el('span', 'tst-group-file', lastPathPart(group.file));
+    file.title = group.file;
+    summary.append(statusDot(group.failed ? 'failed' : group.counts.passed ? 'passed' : 'skipped'), file, el('span', 'tst-group-tally', tally));
     const rows = el('ul', 'tst-rows');
     for (const test of group.tests) rows.append(testRow(stage, test, handlers));
     details.append(summary, rows);
@@ -147,7 +224,6 @@ export function stageResults(stage: StageResult | null, run: SuiteRun | null, ha
     pre.append(el('code', null, stage.output));
     box.append(el('h4', 'tst-sub', 'Output'), pre);
   }
-  if (!groups.length && stage.status === 'passed') box.append(el('p', 'tst-empty', 'Passed. No per-test results for this stage.'));
   return box;
 }
 
@@ -160,15 +236,17 @@ export function trend(allRuns: SuiteRun[], stageIds: string[], stageNames: strin
   box.setAttribute('role', 'img');
   const passed = recent.filter((r) => r.state === 'passed').length;
   const timed = recent.filter((r) => runDuration(r) !== null).length;
-  box.setAttribute('aria-label', `Last ${recent.length} runs: ${passed} passed, ${recent.length - passed} failed; ${timed} with a time`);
+  const inconclusive = recent.filter((r) => r.state === 'inconclusive').length;
+  box.setAttribute('aria-label', `Last ${recent.length} runs: ${passed} passed, ${inconclusive ? `${inconclusive} inconclusive, ` : ''}${recent.length - passed - inconclusive} failed; ${timed} with a time`);
   const rate = el('div', 'tst-bars');
   const times = el('div', 'tst-bars tst-durations');
   const longest = Math.max(1, ...recent.map((r) => runDuration(r) ?? 0));
   let other = false;
   for (const run of recent) {
     const bar = el('span', `tst-bar is-${run.state}`);
-    bar.style.height = `${Math.max(10, Math.round(passRate(run) * 100))}%`;
-    bar.title = `${when(run.startedAt)} · ${runTitle(run)} · ${resultText(run)}`;
+    const pct = Math.round(passRate(run) * 100);
+    bar.style.height = `${Math.max(10, pct)}%`;
+    bar.title = `${pct}% passed · ${when(run.startedAt)} · ${runTitle(run)} · ${resultText(run)}`;
     rate.append(bar);
     const stack = el('span', 'tst-stack');
     for (const stage of run.stages) {
@@ -183,11 +261,14 @@ export function trend(allRuns: SuiteRun[], stageIds: string[], stageNames: strin
   }
   const axis = (text: string) => el('span', 'tst-axis', text);
   const rateRow = el('div', 'tst-chart');
-  rateRow.append(rate, axis('100%'));
+  const scale = el('span', 'tst-axis tst-axis-scale'); // the scale's ends, not a value: each bar's own rate is in its title
+  scale.append(el('span', null, '100%'), el('span', null, '0%'));
+  scale.setAttribute('aria-hidden', 'true');
+  rateRow.append(rate, scale);
   const timeRow = el('div', 'tst-chart');
   timeRow.append(times, axis(timed ? axisTime(longest) : ''));
   box.append(
-    el('span', 'tst-trend-label', `Pass rate · last ${recent.length} runs`), rateRow,
+    el('span', 'tst-trend-label', `Pass rate per run, 0 to 100% · last ${recent.length} runs`), rateRow,
     el('span', 'tst-trend-label', `Stage time · seconds per stage, last ${recent.length} runs`), timeRow,
   );
   const legend = el('ul', 'tst-legend');
@@ -199,11 +280,31 @@ export function trend(allRuns: SuiteRun[], stageIds: string[], stageNames: strin
   return box;
 }
 
-export interface HistoryHandlers { choose: (id: string) => void; toggle: (key: string) => void; extra?: (row: RunRow) => HTMLElement | null }
+export interface HistoryHandlers {
+  choose: (id: string) => void;
+  toggle: (key: string) => void;
+  extra?: (row: RunRow) => HTMLElement | null;
+  showChanges?: (run: SuiteRun) => void; // the changed test files, in the diff viewer
+  firstFailed?: (run: SuiteRun) => string;
+}
 
-function runButton(row: RunRow, selectedId: string | null, choose: (id: string) => void): HTMLElement {
+// "Claude changed 3 assertions", or what weakened: opens the run's test diff.
+function changesBadge(run: SuiteRun, show: (run: SuiteRun) => void): HTMLElement | null {
+  const text = testChangesText(run);
+  if (!text) return null;
+  const weak = Boolean(run.testChanges?.flags.length);
+  const b = el('button', `tst-changes${weak ? ' is-weak' : ''}`, text);
+  b.type = 'button';
+  b.dataset.changes = run.id;
+  b.title = run.testChanges?.files.join('\n') ?? '';
+  b.setAttribute('aria-label', `${text}: show the test changes`);
+  b.addEventListener('click', () => show(run));
+  return b;
+}
+
+function runButton(row: RunRow, selectedId: string | null, choose: (id: string) => void, handlers: HistoryHandlers): HTMLElement {
   const { run } = row;
-  const button = el('button', `tst-run${run.state === 'failed' ? ' is-failed' : ''}`);
+  const button = el('button', `tst-run${run.state === 'failed' ? ' is-failed' : ''}${run.state === 'inconclusive' ? ' is-inconclusive' : ''}`);
   button.type = 'button';
   button.dataset.run = run.id;
   button.setAttribute('aria-pressed', String(row.repeats.some((r) => r.id === selectedId)));
@@ -214,10 +315,12 @@ function runButton(row: RunRow, selectedId: string | null, choose: (id: string) 
   if (row.why) button.append(el('span', 'tst-run-why', row.why));
   const result = el('span', 'tst-run-meta');
   const repeat = row.repeats.length > 1 ? `×${row.repeats.length} · last ` : '';
-  result.append(el('span', 'tst-run-result', row.result), ...[duration(row.durationMs), `${repeat}${when(run.startedAt)}`].filter(Boolean).map((t) => el('span', null, ` · ${t}`)));
+  result.append(el('span', 'tst-run-result', row.result), ...[duration(row.durationMs), `${repeat}${when(run.startedAt)}`, commitText(run.commit)].filter(Boolean).map((t) => el('span', null, ` · ${t}`)));
   button.append(result);
   if (row.change.length) button.append(el('span', 'tst-run-change', row.change.join(' · ')));
   if (row.failing && !row.change.some((c) => c.includes('newly failing'))) button.append(el('span', 'tst-run-failing', `Failing: ${row.failing}`));
+  const first = run.state === 'failed' ? handlers.firstFailed?.(run) ?? '' : '';
+  if (first) button.append(el('span', 'tst-run-first', first));
   button.addEventListener('click', () => choose(run.id));
   return button;
 }
@@ -248,7 +351,9 @@ export function historyList(days: HistoryDay[], selectedId: string | null, expan
         list.append(item);
         continue;
       }
-      item.append(runButton(row, selectedId, handlers.choose));
+      item.append(runButton(row, selectedId, handlers.choose, handlers));
+      const badge = handlers.showChanges ? changesBadge(row.run, handlers.showChanges) : null; // beside the row, not inside its button
+      if (badge) item.append(badge);
       const extra = handlers.extra?.(row); // a Claude session's distillation, under its newest row
       if (extra) item.append(extra);
       if (row.repeats.length > 1) {

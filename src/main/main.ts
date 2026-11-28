@@ -6,6 +6,8 @@ import { registerHistoryIpc } from './history-ipc';
 import { registerResumeNotesIpc } from './resume-notes-ipc';
 import { registerSessionsIpc } from './sessions-ipc';
 import { registerAgentsIpc } from './agents-ipc';
+import { registerBranchReviewIpc } from './branch-review-ipc';
+import { registerPlaceIpc } from './place-ipc';
 import { registerNeedsYou } from './needs-you-hub';
 import { claudeFixture, folderFixture, freshInstallRun, isSnapshotRun, userDataDir } from './snapshot-mode';
 import * as configStore from './config-store';
@@ -16,6 +18,8 @@ import * as resumeNotes from './resume-notes';
 import { registerWorkflowIpc } from './workflow-ipc';
 import { registerSlashIpc } from './slash-ipc';
 import { registerLibraryIpc } from './library-ipc';
+import { registerResearchIpc } from './research-ipc';
+import { registerUsageIpc } from './usage-ipc';
 import { registerTestingIpc } from './testing-ipc';
 import { registerSessionInfoIpc } from './session-info';
 import { registerSessionPrsIpc } from './session-prs-ipc';
@@ -29,6 +33,7 @@ import { registerCodeReviewIpc } from './code-review-ipc';
 import * as coord from './coord';
 import { flush as flushActivity } from './activity-feed';
 import { registerReplyImages, registerReplyImageScheme } from './reply-image-ipc';
+import { registerReplyFilesIpc } from './reply-files-ipc';
 import { assignSlot, registerLayoutIpc, releaseSlot } from './layout-ipc';
 import * as repoIndex from './repo-index';
 import * as history from './history';
@@ -38,6 +43,7 @@ import { allowedClaudeHome } from './claude-folder';
 import { replyVisibilityProblem } from './reply-visibility';
 import { formatNotice } from './format-check';
 import { registerFollowIpc } from './follow-ipc';
+import { registerFollowUrl } from './follow-url';
 import { claudeVersion } from './claude-fallback';
 import { handle, on, send } from './ipc';
 import { checkForUpdatesNow, liveEnv, restartToUpdate, startUpdater, updateReadyVersion } from './updater';
@@ -54,6 +60,8 @@ if (isSnapshotRun()) app.setPath('userData', userDataDir());
 // Snapshot runs start with reading ~/.claude set by the fixture (on), so only the consent check sees the screen,
 // and as an install from before the pet guide, so only the pet-onboarding run sees it; like any returning install, Advanced is on.
 if (isSnapshotRun() && !freshInstallRun()) configStore.save({ claudeFolder: { choice: folderFixture.choice }, onboarding: { step: 'existing' }, advanced: { on: true } });
+// The start screen and the idle-terminal fold move the page on their own; their own checks turn them on (snapshot-overload.ts).
+if (isSnapshotRun()) configStore.save({ board: { startScreen: false }, layout: { autoCollapse: false } });
 
 // Every window's reader and Customize follow her folder choice.
 let folderAllowed = configStore.load().claudeFolder.choice === 'allowed';
@@ -80,8 +88,17 @@ configStore.onChange((config) => {
   advancedOn = config.advanced.on;
   for (const win of BrowserWindow.getAllWindows()) send(win.webContents, 'advanced:changed', advancedOn);
 });
+// Customize › Look's calm switches saved in one window apply in every window.
+let calmSwitches = JSON.stringify(configStore.load().calm);
+configStore.onChange((config) => {
+  const now = JSON.stringify(config.calm);
+  if (now === calmSwitches) return;
+  calmSwitches = now;
+  for (const win of BrowserWindow.getAllWindows()) send(win.webContents, 'calm:changed', config.calm);
+});
 
 registerReplyImageScheme(); // schemes must be registered before app ready
+registerFollowUrl(); // open-url can arrive before ready, from the launch the link caused
 
 const focusedContents = () => BrowserWindow.getFocusedWindow()?.webContents;
 
@@ -166,6 +183,8 @@ function refreshMenu(): void {
     onNewTab: newSessionTab,
     onCloseTab: () => sendToFocused('tabs:close-active'),
     onCycleTab: (delta) => sendToFocused('tabs:cycle', delta),
+    onGoToTab: (index) => sendToFocused('tabs:go', index),
+    onNextWaiting: () => sendToFocused('waiting:next'),
     onToggleReader: () => sendToFocused('layout:toggle'),
     onToggleHistory: () => sendToFocused('history:toggle'),
     onFindInReader: () => sendToFocused('reader:find'),
@@ -189,12 +208,15 @@ function registerIpc(): void {
   registerWorkflowIpc({ sessions, history, organizer });
   registerSlashIpc();
   registerLibraryIpc({ sessions });
+  registerResearchIpc();
+  registerUsageIpc();
   registerTestingIpc({ sessions, openTab, agentOpening });
   registerSessionInfoIpc({ sessions });
   registerSessionPrsIpc({ sessions });
   registerFactoryIpc({ activeSession });
   startJobWatch();
-  registerResumeNotesIpc();
+  registerResumeNotesIpc({ sessions });
+  registerPlaceIpc({ sessions });
   registerLookIpc();
   registerTabIpc();
 
@@ -209,6 +231,7 @@ function registerIpc(): void {
 
   registerSessionsIpc({ activeSession });
   registerAgentsIpc({ activeSession });
+  registerBranchReviewIpc();
   registerNeedsYou();
   registerFollowIpc();
 
@@ -223,6 +246,7 @@ function registerIpc(): void {
   registerTasksIpc({ sessions });
   registerCodeReviewIpc({ sessions });
   registerReplyImages({ sessions });
+  registerReplyFilesIpc({ sessions });
   registerLayoutIpc();
   handle('update:status', () => ({ readyVersion: updateReadyVersion(), whatsNew: takeWhatsNew() }));
   handle('update:restart', () => restartToUpdate({ ...liveEnv(), beforeInstall: () => resumeNotes.writeOnQuit(sessions) }));

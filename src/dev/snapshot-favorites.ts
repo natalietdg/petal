@@ -53,7 +53,7 @@ const READER_STAR = `(() => {
   const head = document.getElementById('reader-head');
   return { shown: !s.hidden && b.width > 0, size: [Math.round(b.width), Math.round(b.height)], pressed: s.getAttribute('aria-pressed'),
     session: s.dataset.sessionId, inEnd: Boolean(s.closest('.reader-head-end')), reachable: at === s || s.contains(at), at: at ? at.id || (typeof at.className === 'string' && at.className) || at.tagName : null, overlaps: others.length,
-    sideways: head.scrollWidth - head.clientWidth, fit: PastelTerm.headFit.state().step };
+    sideways: head.scrollWidth - head.clientWidth, fit: PastelTerm.headFit.state().step, wide: [...head.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > head.getBoundingClientRect().right - 1 && e.getClientRects().length).map((e) => (e.id || e.className) + ':' + Math.round(e.getBoundingClientRect().right - head.getBoundingClientRect().right) + ':' + getComputedStyle(e).position).slice(0, 12) };
 })()`;
 
 export async function favoritesCheck(kit: Kit, win: BrowserWindow): Promise<void> {

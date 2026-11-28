@@ -116,6 +116,11 @@
 .pg-thumb.pg-preview { position: absolute; right: 28px; bottom: 14px; width: 144px; height: 144px; background: none; overflow: visible; pointer-events: none; }
 .pg-preview .pg-thumb-stage { transform: none; }
 .pg-scene-name { font-size: 12px; line-height: 1.25; font-weight: 600; }
+/* Calm reading under the scenes: the import card's checkbox, with a line saying what it turns on. */
+.pg-scene-body .pg-calm { align-items: flex-start; margin: 16px 3px 3px; min-height: 24px; }
+.pg-scene-body .pg-calm input { margin-top: 2px; flex: none; }
+.pg-calm-text { display: flex; flex-direction: column; gap: 2px; }
+.pg-calm-hint { font-weight: 400; font-size: 13px; line-height: 1.35; color: var(--muted); max-width: 34em; }
 
 /* The folder card: the pet says it in a bubble. */
 .pg-consent { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
@@ -136,9 +141,9 @@
 .pg-past-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 6px 10px; border-left: 3px solid var(--rule); }
 .pg-past-title { font: 600 14px/1.35 var(--body-font); overflow-wrap: anywhere; }
 .pg-past-project { font: 12px var(--ui-font); color: var(--muted); overflow-wrap: anywhere; }
-.pg-library { display: flex; align-items: center; gap: 10px; font: 600 14px var(--ui-font); cursor: pointer; }
-.pg-library input { width: 18px; height: 18px; margin: 0; accent-color: var(--link); }
-.pg-library input:focus-visible { outline: 3px dashed var(--link); outline-offset: 3px; }
+.pg-library, .pg-calm { display: flex; align-items: center; gap: 10px; font: 600 14px var(--ui-font); cursor: pointer; }
+.pg-library input, .pg-calm input { width: 18px; height: 18px; margin: 0; accent-color: var(--link); }
+.pg-library input:focus-visible, .pg-calm input:focus-visible { outline: 3px dashed var(--link); outline-offset: 3px; }
 .pg-library-confirm { margin: -6px 0 0 28px; font-size: 14px; color: var(--muted); max-width: 34em; }
 #history-button.pg-hint { outline: 3px solid var(--link); outline-offset: 3px; animation: pg-ring 1.6s ease-in-out infinite; }
 @media (max-width: 760px) { .pg-past { padding-left: 0; } }
@@ -153,6 +158,12 @@
   margin: 3px;
 }
 .pg-primary:active { transform: translateY(2px); }
+/* What's next, all set: Show the steps is the primary action, drawn like .pg-primary. */
+.pg-whats-next .gs-show-steps {
+  padding: 9px 26px; border: none; border-radius: 0; background: var(--link); color: var(--reader-bg); font: 600 15px var(--ui-font);
+  box-shadow: 0 -3px 0 0 var(--link), 0 3px 0 0 var(--link), -3px 0 0 0 var(--link), 3px 0 0 0 var(--link);
+  margin: 3px;
+}
 .pg-secondary { padding: 8px 18px; border: 2px solid var(--rule); background: var(--reader-bg); color: var(--reader-fg); }
 .pg-skip { padding: 6px 4px; border: none; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .pg-primary:focus-visible, .pg-secondary:focus-visible, .pg-skip:focus-visible, .pb-actions button:focus-visible, .pg-copy:focus-visible { outline: 3px dashed var(--link); outline-offset: 4px; }
@@ -180,8 +191,8 @@
 .pb-note { margin-top: 3px; color: var(--muted); font-size: 13px; }
 .pb-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .pb-actions button { padding: 6px 12px; border: 2px solid var(--rule); background: var(--reader-bg); color: var(--reader-fg); }
-.pb-actions .pb-done, .pb-actions .pb-allow { border-color: var(--link); background: var(--link); color: var(--reader-bg); }
-.pb-actions .pb-skip { border: none; padding: 6px 2px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.pb-actions .pb-done, .pb-actions .pb-allow, .pb-actions .pb-pick { border-color: var(--link); background: var(--link); color: var(--reader-bg); }
+.pb-actions .pb-skip, .pb-actions .pb-type-self { border: none; padding: 6px 2px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
 /* claude, or the install line, with Copy beside it; the line scrolls inside its box, never the bubble. */
 .pg-chip { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }

@@ -92,13 +92,10 @@ const HEADER_PROBE = `(() => {
   const ratio = (el) => { const a = lum(rgb(getComputedStyle(el).color)), b = lum(backOf(el)); const [hi, lo] = a > b ? [a, b] : [b, a]; return Math.round((hi + 0.05) / (lo + 0.05) * 100) / 100; };
   const b = document.getElementById('library-add-session');
   const s = document.getElementById('library-add-status');
-  const c = document.getElementById('library-add-cost');
   const r = b.getBoundingClientRect();
-  const muted = (() => { const m = document.createElement('span'); m.style.color = 'var(--muted)'; c.parentElement.append(m); const v = getComputedStyle(m).color; m.remove(); return v; })();
   return {
     ...PastelTerm.libraryAdd.state(),
-    costRatio: c.hidden ? null : ratio(c),
-    costMuted: !c.hidden && getComputedStyle(c).color === muted,
+    costOnPage: /tokens to read/.test(document.getElementById('reader-head').innerText),
     visible: r.width > 0 && r.height > 0,
     nextTo: (() => { const n = document.getElementById('notes-toggle').getBoundingClientRect(); return Math.abs((n.top + n.bottom) / 2 - (r.top + r.bottom) / 2) < 3; })(),
     ratios: [b, ...(s.hidden ? [] : [...s.querySelectorAll('span, button')])].map(ratio),
@@ -355,14 +352,14 @@ export async function libraryCheck(kit: Kit, win: BrowserWindow): Promise<void> 
     };
     check(await js("!document.querySelector('#library .lib-past')?.textContent.includes('this session')"), 'the Library no longer has Add from this session');
     await js('PastelTerm.library.close()');
-    type Header = { hidden: boolean; disabled: boolean; title: string; status: string; cost: string; costRatio: number | null; costMuted: boolean; visible: boolean; nextTo: boolean; ratios: number[] };
+    type Header = { hidden: boolean; disabled: boolean; title: string; status: string; cost: string; costOnPage: boolean; visible: boolean; nextTo: boolean; ratios: number[] };
     const header = (): Promise<Header> => js(HEADER_PROBE);
     const live = await js('Boolean(PastelTerm.tabs.active()?.update?.sessionId)');
     if (live) {
       const before = await header();
       check(before.visible && !before.disabled && before.nextTo && before.title === 'Save this session’s domain knowledge to your Library', `Add to Library shows beside Notes with its tooltip: ${JSON.stringify(before)}`);
       check(before.ratios.every((r) => r >= MIN_RATIO), `the header button is readable: ${JSON.stringify(before.ratios)}`);
-      // The token estimate sits under the button as muted text, no hover needed, in the Read past sessions wording.
+      // The token estimate waits in the button's hover, off the reply page, in the Read past sessions wording.
       // The line may be up to a minute old (earlier steps append to the log), so hover recounts it first, as her pointer would.
       await js("document.getElementById('library-add-session').dispatchEvent(new PointerEvent('pointerenter'))");
       let wantCost = '';
@@ -373,14 +370,13 @@ export async function libraryCheck(kit: Kit, win: BrowserWindow): Promise<void> 
         return h.cost === wantCost ? h : null;
       }, 5000) ?? await header();
       check(shownCost?.cost === wantCost && /^(About [\d,]+ tokens to read, [\d,]+ to write\.|Nothing new to read\.)$/.test(shownCost.cost),
-        `the estimate shows inline under the button: ${JSON.stringify(shownCost?.cost)} (want ${JSON.stringify(wantCost)})`);
-      check(shownCost && shownCost.costRatio !== null && shownCost.costRatio >= MIN_RATIO && shownCost.costMuted, `the estimate line is muted and readable: ${JSON.stringify(shownCost && { ratio: shownCost.costRatio, muted: shownCost.costMuted })}`);
+        `the estimate shows in the button's hover: ${JSON.stringify(shownCost?.cost)} (want ${JSON.stringify(wantCost)})`);
+      check(shownCost && !shownCost.costOnPage, `the token count is not on the reply page: ${JSON.stringify(shownCost?.costOnPage)}`);
       check(prompts.length === 0, 'showing the estimate sent nothing to Claude');
       await capture('library-header-button');
       await click('#library-add-session');
       const added = await waitFor(async () => { const h = await header(); return /Added 1 note/.test(h.status) ? h : null; }, 5000);
       check(added && prompts.length === 1 && /Open Library/.test(added.status), `Add to Library merges a stubbed answer: ${JSON.stringify(added?.status)}`);
-      check(added && added.cost === '', `the token line steps aside while the status shows: ${JSON.stringify(added?.cost)}`);
       check(added && added.ratios.every((r) => r >= MIN_RATIO), `the status line is readable: ${JSON.stringify(added?.ratios)}`);
       check(fs.readFileSync(path.join(dir, 'invoice-numbering.md'), 'utf8').includes('category: Billing'), 'its category reuses the starter spelling (Billing)');
       await capture('library-header-status');

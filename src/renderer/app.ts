@@ -27,6 +27,7 @@ import * as getStarted from './get-started';
 import * as consent from './consent';
 import * as launchScreens from './launch-screens';
 import { offerResumeNotes } from './reader-notice';
+import './away-card'; // "While you were away" on refocus after a long break
 import * as petGuide from './pet-guide';
 import * as dockSessions from './dock-sessions';
 import * as notesPanel from './notes-panel';
@@ -37,7 +38,9 @@ import * as agentsMenu from './agents-menu';
 import * as agentPanel from './agent-panel';
 import * as favorites from './favorites';
 import * as sessionsBoard from './sessions-board';
+import './usage-line'; // the Board's token line
 import * as waiting from './waiting';
+import * as waitingStrip from './waiting-strip';
 import * as coord from './coord';
 import * as clashNotice from './clash-notice';
 import * as focusMode from './focus-mode';
@@ -46,10 +49,15 @@ import * as shortcuts from './shortcuts';
 import * as readerFind from './reader-find';
 import * as library from './library';
 import * as libraryAdd from './library-add';
+import * as research from './research';
 import * as testing from './testing';
 import * as stopClaude from './stop-claude';
 import * as textSize from './text-size';
 import * as advanced from './advanced';
+import * as startScreen from './start-screen';
+import * as autoCollapse from './auto-collapse';
+import * as returnStrip from './return-strip';
+import * as historyList from './history-list';
 import themes from '../themes.json';
 import { byId, isIpcError } from './dom';
 import { quotePaths } from '../shared/quote-path';
@@ -58,9 +66,15 @@ import type { Guarded } from '../shared/ipc';
 import type { ReaderUpdate, Theme } from '../shared/types';
 
 // Debug and test handle: the snapshot run drives the page through window.PastelTerm via executeJavaScript.
-const debugHandle = { theme: themeKit, reader, tabs, sessionsPanel, scenes, cat, diagrams, history, composer, workflow, customize, overlays, promptDock, repos, updatePill, dockFit, headFit, getStarted, consent, launchScreens, petGuide, notesPanel, agentsMenu, agentPanel, favorites, sessionsBoard, waiting, focusMode, readerBanners, layout, shortcuts, readerFind, library, libraryAdd, testing, stopClaude, textSize, advanced, coord, clashNotice };
+const debugHandle = { theme: themeKit, reader, tabs, sessionsPanel, scenes, cat, diagrams, history, composer, workflow, customize, overlays, promptDock, repos, updatePill, dockFit, headFit, getStarted, consent, launchScreens, petGuide, notesPanel, agentsMenu, agentPanel, favorites, sessionsBoard, waiting, waitingStrip, focusMode, readerBanners, layout, shortcuts, readerFind, library, libraryAdd, research, testing, stopClaude, textSize, advanced, coord, clashNotice, offerResumeNotes, startScreen, autoCollapse, returnStrip };
 export type DebugHandle = typeof debugHandle;
 window.PastelTerm = debugHandle;
+
+// Keep my place: the reader and the ReturnStrip read her move from the Waiting lane; the card's chips scroll the reader.
+reader.setNeedOf(waiting.needOf);
+returnStrip.setNeedOf(waiting.needOf);
+historyList.setNeedOf(waiting.needOf);
+returnStrip.init({ scroller: byId('reader'), jump: reader.jumpTo, openCalls: () => notesPanel.showCalls() });
 
 const SCREEN_SETTLE_MS = 80;
 const NO_UPDATE: ReaderUpdate = { state: 'none', replies: [], waiting: [], promptCount: 0, busy: false, sessionId: null, cwd: null, repo: null, conclusion: null };
@@ -95,7 +109,7 @@ async function start(): Promise<void> {
 
   // The reader and the pet always follow the active tab, from its last update.
   promptDock.hooks.askingChanged = (asking) => { reader.setAsking(asking); cat.setAsking(asking !== null); stopClaude.paintComposer(); };
-  const readScreen = (tab: Tab) => promptDock.readScreen(tab.id, tabs.screenLines(tab));
+  const readScreen = (tab: Tab) => promptDock.readScreen(tab.id, tabs.screenLines(tab), tab.update?.cwd ?? null);
   const showTab = (tab: Tab) => {
     if (follow.isActive()) return; // the reader shows the followed session until she stops or picks a tab
     const update = tab.update ?? NO_UPDATE;
@@ -170,6 +184,7 @@ async function start(): Promise<void> {
   window.pastel.onScene((id) => cat.setScene(id));
   window.pastel.onReplies((update) => {
     tabs.setUpdate(update.tabId, update);
+    sessionsPanel.repaintPill(); // a tab's busy flips between sessions ticks
     const active = tabs.active();
     if (active && update.tabId === active.id) showTab(active);
     history.tabUpdated(update.tabId);
@@ -183,6 +198,7 @@ async function start(): Promise<void> {
   });
   window.pastel.onTabClosed(({ tabId }) => {
     tabs.remove(tabId);
+    sessionsPanel.repaintPill(); // a closed tab leaves the count now, not on the next tick
     history.tabClosed(tabId);
     getStarted.refresh();
     petGuide.refresh();
@@ -195,6 +211,7 @@ async function start(): Promise<void> {
     else if (command.kind === 'new-session') newSessionTab();
     else if (command.kind === 'close-active') tabs.requestClose(tabs.active()?.id);
     else if (command.kind === 'cycle') tabs.cycle(command.delta);
+    else if (command.kind === 'go') tabs.goTo(command.index);
     else if (command.kind === 'activate') tabs.activate(command.tabId);
   });
   // Leaving focus: the terminal pane is back at its old size.
@@ -251,6 +268,7 @@ async function start(): Promise<void> {
   const firstRun = await launchScreens.show(); // over the first tab: the pet guide on a new install; else the folder question, then Get started
   window.pastel.reportReady({ fontsLoaded, renderer, cols: term.cols, rows: term.rows, firstRun });
   void offerResumeNotes(); // the last quit's notes, once
+  if (!firstRun && folderAllowed) void startScreen.show(); // her recent asks, else the Board at its top
 }
 
 start();

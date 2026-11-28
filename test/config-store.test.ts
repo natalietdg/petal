@@ -18,14 +18,14 @@ afterEach(removeTempDirs);
 const configFile = () => path.join(dir, 'config.json');
 
 describe('config-store defaults and load', () => {
-  it('has twenty sections with the documented defaults', () => {
+  it('has every section with the documented defaults', () => {
     const d = config.defaults();
-    expect(Object.keys(d)).toEqual(['organizer', 'flowTitles', 'responseHook', 'sessions', 'tarot', 'welcome', 'notesPanel', 'layout', 'history', 'reader', 'pet', 'getStarted', 'onboarding', 'claudeFolder', 'library', 'lessons', 'background', 'updates', 'text', 'testing', 'advanced', 'conclude', 'board']);
-    expect(d.layout).toEqual({ splits: {}, terminalMinimised: false });
+    expect(Object.keys(d)).toEqual(['organizer', 'flowTitles', 'responseHook', 'sessions', 'tarot', 'welcome', 'notesPanel', 'layout', 'history', 'reader', 'pet', 'getStarted', 'onboarding', 'claudeFolder', 'library', 'lessons', 'background', 'updates', 'calm', 'text', 'testing', 'attention', 'advanced', 'conclude', 'board', 'terminal']);
+    expect(d.layout).toEqual({ splits: {}, terminalMinimised: false, autoCollapse: true });
     expect(d.history).toEqual({ listCollapsed: false, favorites: [] });
     expect(d.pet).toEqual({ size: 'normal' });
     expect(d.text).toEqual({ terminalFontSize: 16, readerPercent: 100 }); // today's look
-    expect(d.reader).toEqual({ bannersCollapsed: false, headersMinimised: false });
+    expect(d.reader).toEqual({ bannersCollapsed: false, headersMinimised: false, justAnswer: false });
     expect(d.welcome).toEqual({ seen: false });
     expect(d.getStarted).toEqual({ done: [] });
     expect(d.claudeFolder).toEqual({ choice: 'unasked' });
@@ -33,7 +33,8 @@ describe('config-store defaults and load', () => {
     expect(d.library).toEqual({ autoBuild: false }); // it spends her Claude plan, so she opts in
     expect(d.lessons).toEqual({ learn: false }); // same: opt in
     expect(d.background).toEqual({ model: 'haiku' }); // new installs; returning users get 'organizer' (migratedBase)
-    expect(d.updates).toEqual({ lastNotifiedVersion: '', lastSeenVersion: '' });
+    expect(d.updates).toEqual({ lastNotifiedVersion: '', lastSeenVersion: '', autoCheck: true });
+    expect(d.calm).toEqual({ stillMotion: false, easyReading: false, readerFirst: false }); // today's look and dock
     expect(d.notesPanel).toEqual({ open: 'auto', width: 320 });
     expect(d.sessions).toEqual({ maxOpen: 20 });
     expect(d.tarot).toEqual({ birthdate: '' });
@@ -91,6 +92,9 @@ describe('config-store defaults and load', () => {
     expect(config.save({ testing: { notify: false } }).testing.notify).toBe(false);
     expect(config.load().testing.notify).toBe(false);
     expect(config.save({ testing: { notify: 'no' } }).testing.notify).toBe(false); // a non-boolean keeps the saved value
+    expect(config.load().attention.renudgeMinutes).toBe(0); // remind me again starts off
+    expect(config.save({ attention: { renudgeMinutes: 10 } }).attention.renudgeMinutes).toBe(10);
+    expect(config.save({ attention: { renudgeMinutes: 999 } }).attention.renudgeMinutes).toBe(120);
   });
 
   it('a partial file is filled in from defaults and invalid values fall back to defaults', () => {
@@ -168,7 +172,7 @@ describe('config-store save validation', () => {
 
   it('ignores unknown sections and keys', () => {
     const c = config.save({ organizer: { perPass: 3 }, ...({ bogus: { x: 1 } } as object) });
-    expect(Object.keys(c)).toEqual(['organizer', 'flowTitles', 'responseHook', 'sessions', 'tarot', 'welcome', 'notesPanel', 'layout', 'history', 'reader', 'pet', 'getStarted', 'onboarding', 'claudeFolder', 'library', 'lessons', 'background', 'updates', 'text', 'testing', 'advanced', 'conclude', 'board']);
+    expect(Object.keys(c)).toEqual(['organizer', 'flowTitles', 'responseHook', 'sessions', 'tarot', 'welcome', 'notesPanel', 'layout', 'history', 'reader', 'pet', 'getStarted', 'onboarding', 'claudeFolder', 'library', 'lessons', 'background', 'updates', 'calm', 'text', 'testing', 'attention', 'advanced', 'conclude', 'board', 'terminal']);
     expect(Object.keys(c.organizer)).toEqual(['enabled', 'intervalMinutes', 'perPass', 'model', 'prompt']);
   });
 
@@ -370,7 +374,7 @@ describe('config-store reader banners', () => {
 
   it('a config file from before the setting opens expanded and keeps its other sections', () => {
     fs.writeFileSync(configFile(), JSON.stringify({ history: { listCollapsed: true } }));
-    expect(config.load().reader).toEqual({ bannersCollapsed: false, headersMinimised: false });
+    expect(config.load().reader).toEqual({ bannersCollapsed: false, headersMinimised: false, justAnswer: false });
     config.save({ reader: { bannersCollapsed: true } });
     expect(config.load().history.listCollapsed).toBe(true);
   });
@@ -485,17 +489,17 @@ describe('config-store minimised headers and terminal', () => {
   it('each lives beside its section neighbour without touching it', () => {
     config.save({ reader: { bannersCollapsed: true }, layout: { splits: { 0: 0.4 } } });
     config.save({ reader: { headersMinimised: true }, layout: { terminalMinimised: true } });
-    expect(config.load().reader).toEqual({ bannersCollapsed: true, headersMinimised: true });
-    expect(config.load().layout).toEqual({ splits: { 0: 0.4 }, terminalMinimised: true });
+    expect(config.load().reader).toEqual({ bannersCollapsed: true, headersMinimised: true, justAnswer: false });
+    expect(config.load().layout).toEqual({ splits: { 0: 0.4 }, terminalMinimised: true, autoCollapse: true });
     // A split saved while minimised keeps the flag; restore uses the split as it was.
     config.save({ layout: { splits: { 0: 0.6 } } });
-    expect(config.load().layout).toEqual({ splits: { 0: 0.6 }, terminalMinimised: true });
+    expect(config.load().layout).toEqual({ splits: { 0: 0.6 }, terminalMinimised: true, autoCollapse: true });
   });
 
   it('a config file from before the setting opens with both shown', () => {
     fs.writeFileSync(configFile(), JSON.stringify({ layout: { splits: { 0: 0.5 } }, reader: { bannersCollapsed: true } }));
-    expect(config.load().layout).toEqual({ splits: { 0: 0.5 }, terminalMinimised: false });
-    expect(config.load().reader).toEqual({ bannersCollapsed: true, headersMinimised: false });
+    expect(config.load().layout).toEqual({ splits: { 0: 0.5 }, terminalMinimised: false, autoCollapse: true });
+    expect(config.load().reader).toEqual({ bannersCollapsed: true, headersMinimised: false, justAnswer: false });
   });
 
   it('resetting brings them back', () => {
@@ -546,8 +550,22 @@ describe('config-store Get started and the Claude folder choice', () => {
   });
 
   it('keeps update versions only when they look like versions', () => {
-    expect(config.save({ updates: { lastSeenVersion: '1.0.7', lastNotifiedVersion: '1.0.8' } }).updates).toEqual({ lastSeenVersion: '1.0.7', lastNotifiedVersion: '1.0.8' });
-    expect(config.save({ updates: { lastSeenVersion: 'latest', lastNotifiedVersion: 7 } }).updates).toEqual({ lastSeenVersion: '1.0.7', lastNotifiedVersion: '1.0.8' });
+    expect(config.save({ updates: { lastSeenVersion: '1.0.7', lastNotifiedVersion: '1.0.8' } }).updates).toEqual({ lastSeenVersion: '1.0.7', lastNotifiedVersion: '1.0.8', autoCheck: true });
+    expect(config.save({ updates: { lastSeenVersion: 'latest', lastNotifiedVersion: 7 } }).updates).toEqual({ lastSeenVersion: '1.0.7', lastNotifiedVersion: '1.0.8', autoCheck: true });
+  });
+
+  it('automatic update checks stay on until switched off, and only a real boolean changes them', () => {
+    expect(config.load().updates.autoCheck).toBe(true);
+    expect(config.save({ updates: { autoCheck: 'no' } }).updates.autoCheck).toBe(true);
+    expect(config.save({ updates: { autoCheck: false } }).updates.autoCheck).toBe(false);
+    expect(config.save({ updates: { lastSeenVersion: '1.0.9' } }).updates.autoCheck).toBe(false); // another updates field keeps it
+  });
+
+  it('calm switches start off (today’s look) and save one at a time', () => {
+    expect(config.load().calm).toEqual({ stillMotion: false, easyReading: false, readerFirst: false });
+    expect(config.save({ calm: { easyReading: true } }).calm).toEqual({ stillMotion: false, easyReading: true, readerFirst: false });
+    expect(config.save({ calm: { readerFirst: 1 } }).calm.readerFirst).toBe(false);
+    expect(config.save({ calm: { stillMotion: true, readerFirst: true } }).calm).toEqual({ stillMotion: true, easyReading: true, readerFirst: true });
   });
 });
 
@@ -564,5 +582,16 @@ describe('config-store load cache', () => {
     const first = config.load();
     first.pet.size = 'large';
     expect(config.load().pet.size).toBe('small');
+  });
+});
+
+describe('board grouping', () => {
+  it('By repo by default; By stage persists and survives a lastLooked save; junk keeps the saved choice', () => {
+    expect(config.load().board.byStage).toBe(false);
+    config.save({ board: { byStage: true } });
+    config.save({ board: { lastLooked: 123 } });
+    expect(config.load().board).toEqual({ lastLooked: 123, byStage: true, startScreen: true });
+    config.save({ board: { byStage: 'yes' as unknown as boolean } });
+    expect(config.load().board.byStage).toBe(true);
   });
 });

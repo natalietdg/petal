@@ -5,6 +5,7 @@ import { NO_PET, petWords, portrait, setSize } from './cat';
 import { el } from './dom';
 import { actionButton, card, note, page, save } from './customize-kit';
 import { formattingGuide } from './formatting-guide';
+import { calmCard } from './customize-calm';
 import type { Choice } from '../shared/types';
 import { PET_SIZE_CHOICES } from '../shared/pet-size';
 import { READER_PERCENT, TERMINAL_FONT, type SizeRange, type TextPane } from '../shared/text-size';
@@ -89,7 +90,8 @@ export function renderLook(): HTMLElement[] {
     chipGroup('Pet size', PET_SIZE_CHOICES, page.state.config.pet.size, async (id) => setSize((await save({ pet: { size: id } })).pet.size)),
     chipGroup('Scene', choices.scenes, look.scene, (id) => { look.scene = id; set.setScene(id); }),
     sizeNote,
-    note(`Also in the menus: Theme (⌘1–${choices.themes.length}), View for reading style (⌥⌘1–${choices.reading.length}), Pet and Pet › Scene.`),
+    calmCard(),
+    note(`Also in the menus: Theme (⌃⌘1–${choices.themes.length}), View for reading style, Pet and Pet › Scene.`),
   ];
 }
 

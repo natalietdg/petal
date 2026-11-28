@@ -109,8 +109,9 @@ export async function builtinMenusCheck(kit: Kit, { win, activeSession }: Pick<T
     && same(model.options.map((o) => o.label), ['Default (recommended)', 'Opus', 'Fable', 'Sonnet', 'Haiku'])
     && model.options[1]?.desc === 'Opus 5.5 · Everyday work' && same(model.options.map((o) => o.current), [false, false, false, false, true])
     && model.options[4]?.focused && model.options[0]?.num === '1.', `dock shows the /model options: ${JSON.stringify(model)}`);
-  const asking = await waitFor(async () => (await js("document.querySelector('#latest .reader-asking')?.textContent ?? null")) as string | null, 5000);
-  check(asking === 'Claude Code is showing a menu · pick below', `reader says a menu is open: ${JSON.stringify(asking)}`);
+  await wait(500); // a reader redraw after the menu showed
+  const asking = await js("document.querySelector('#latest .reader-asking')?.textContent ?? null") as string | null;
+  check(asking === null, `the dock's menu card is the one voice; no pink line in the reader: ${JSON.stringify(asking)}`);
   await unclippedCheck(kit, 'menu card', '.menu-card');
   await shot('model-dock');
   check(same(await click('.menu-card .mc-option', 1), ['2']), 'picking Opus writes ["2"]');

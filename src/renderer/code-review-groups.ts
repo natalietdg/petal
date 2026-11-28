@@ -15,7 +15,7 @@ export const sourceKey = (source: ReviewSource): string => {
   return 'tabId' in source ? `tab:${source.tabId}` : `session:${source.sessionId}`;
 };
 
-const matches = (turn: TurnSummary, match: TurnMatch): boolean => {
+export const matches = (turn: TurnSummary, match: TurnMatch): boolean => {
   if ('replyId' in match) return turn.replyId !== null && turn.replyId === match.replyId;
   return turn.historyIndex === match.historyIndex;
 };

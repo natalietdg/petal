@@ -25,6 +25,8 @@ import {
   CLOSED_EVENT, READY_SETTLE_MS, ROLES, agentBySession, agentState, claimRole, closeAgents, inFlightAgain, isRunning, openAgent, resumeWhen, sessionOf, stepLoop, terminalOf, unsent, withEvent,
 } from '../shared/agent-loop';
 import { activeBugs, fixLines, type QueueMessage } from '../shared/bug-queue';
+import { scanLog } from './testing-claude';
+import { repoPath } from '../shared/test-lock';
 import { isTerminal, latestLoop } from '../shared/loop-line';
 import { finishNotice, fixesLanded, fixNotice, type LoopNotice } from '../shared/loop-signals';
 import { agentName, agentTabTitle, type AgentNames, type AgentRole } from '../shared/agent-names';
@@ -322,6 +324,7 @@ async function stepTask(root: string, taskId: string): Promise<void> {
     const result = stepLoop(loop, {
       bugs: loop.testerSessionId ? forTask(readCriteria(root)?.bugs ?? [], taskId) : [], runs, testerRound: progress?.round ?? 0,
       fixerBusy: Boolean(terminalFor(loop.fixerSessionId)?.busy), fixesDone: fixLines(fixerReplies, loop.startedAt), now: Date.now(),
+      testerEditing: await testerEditing(root, loop.testerSessionId, testerReplies),
     }, role);
     let queue = result.queue;
     for (const message of result.send) queue = handOver(root, taskId, loop, message) ? queue : unsent(queue, message);
@@ -332,6 +335,18 @@ async function stepTask(root: string, taskId: string): Promise<void> {
   } finally {
     stepping.delete(key);
   }
+}
+
+// The test files the testing agent edited in the turn it is still in; none while it is idle.
+async function testerEditing(root: string, sessionId: string | null, replies: readonly Reply[]): Promise<string[]> {
+  if (!sessionId) return [];
+  const terminal = terminalFor(sessionId);
+  if (!terminal?.busy) return [];
+  const file = terminal.tab.feed.session?.transcript ?? history.findRecord(sessionId)?.file;
+  if (!file) return [];
+  const since = Date.parse(replies[0]?.timestamp ?? '') || 0; // its last finished reply
+  const { touches } = await scanLog(file, sessionId);
+  return [...new Set(touches.filter((t) => t.kind === 'edit' && t.at > since).map((t) => repoPath(t.target, root, t.cwd)).filter((rel): rel is string => rel !== null))];
 }
 
 // False when the loop has no agent in that role to take it.

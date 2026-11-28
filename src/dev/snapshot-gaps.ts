@@ -10,7 +10,7 @@ import { resizeOffscreen } from '../main/snapshot-window';
 import { transcriptPath, type SessionFile } from '../main/claude-session';
 import { assertFixtureOutsideClaude } from './snapshot-views';
 import { keepActivity } from './snapshot-activity';
-import { FOLLOW_BANNER, FOLLOW_OFFER_TITLE, OPEN_IN_TAB_LABEL, OUTSIDE_CLOSE_CONFIRM, OUTSIDE_MARK } from '../shared/outside-sessions';
+import { FOLLOW_BANNER, FOLLOW_OFFER_TITLE, OPEN_IN_TAB_LABEL, OUTSIDE_CLOSE_CONFIRM, OUTSIDE_MARK, OUTSIDE_QUIT_INSTEAD, OUTSIDE_STOP_CONFIRM, STOP_FOLLOWING } from '../shared/outside-sessions';
 import { formatChangedNotice } from '../shared/reader-notice';
 
 interface Turn { prompt: string; reply: string; usage?: { input: number; cacheWrite: number; cacheRead: number; output: number } }
@@ -66,7 +66,7 @@ const OUTSIDE_CARD = (sessionId: string) => `(() => {
     actions: actions.map((b) => b.textContent), minHeight: Math.min(...actions.map((b) => Math.round(b.getBoundingClientRect().height))),
     closeRight: close ? Math.round(box.right - close.right) : null,
     overflow: item.scrollWidth > item.clientWidth + 1,
-    confirm: item.querySelector('.board-close-confirm')?.innerText.replace(/\\s+/g, ' ').trim() ?? null,
+    confirm: item.querySelector('.board-stop-confirm, .board-close-confirm')?.innerText.replace(/\\s+/g, ' ').trim() ?? null,
   };
 })()`;
 
@@ -126,18 +126,33 @@ export async function gapsCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, 'open
         check(big && big.where === `· ${OUTSIDE_MARK}` && big.whereWhole && long?.where === `· ${OUTSIDE_MARK}` && long.whereWhole,
           `${theme} ${width}: "· outside Petal" stays whole, even after a long repo and branch: ${JSON.stringify({ big: big && [big.where, big.whereWhole], long: long && [long.where, long.whereWhole] })}`);
         check(big && /^1(\.0)?M new tokens$/.test(big.chip ?? '') && big.chipInside, `${theme} ${width}: spend chip past 1M new tokens, inside its card: ${JSON.stringify(big && [big.chip, big.chipInside])}`);
-        check(big && JSON.stringify(big.actions) === JSON.stringify(['Follow', OPEN_IN_TAB_LABEL, 'Close']) && big.minHeight >= 24 && (big.closeRight ?? 99) <= 20 && !big.overflow,
-          `${theme} ${width}: footer Follow, ${OPEN_IN_TAB_LABEL}, then Close on the right, 24px tall, no overflow: ${JSON.stringify(big)}`);
+        check(big && JSON.stringify(big.actions) === JSON.stringify(['Follow', OPEN_IN_TAB_LABEL, STOP_FOLLOWING]) && big.minHeight >= 24 && (big.closeRight ?? 99) <= 20 && !big.overflow,
+          `${theme} ${width}: footer Follow, ${OPEN_IN_TAB_LABEL}, then ${STOP_FOLLOWING} on the right, 24px tall, no overflow: ${JSON.stringify(big)}`);
         await scrollToCard(BIG.id);
         await capture(`gaps-board-outside-${theme}-${width}`);
 
         await js(`document.querySelector('#board .board-card[data-session-id="${BIG.id}"]').closest('.board-item').querySelector('.board-close').click()`);
-        const asked = await waitFor(async () => { const c = await js(OUTSIDE_CARD(BIG.id)); return c?.confirm ? c : null; }, 3000);
-        check(asked?.confirm === `${OUTSIDE_CLOSE_CONFIRM} Yes · No` && !asked.overflow, `${theme} ${width}: outside Close asks where it runs, inside the card: ${JSON.stringify(asked?.confirm)}`);
+        const stopAsked = await waitFor(async () => { const c = await js(OUTSIDE_CARD(BIG.id)); return c?.confirm ? c : null; }, 3000);
+        check(stopAsked?.confirm === `${OUTSIDE_STOP_CONFIRM} Yes · No · ${OUTSIDE_QUIT_INSTEAD}` && !stopAsked.overflow,
+          `${theme} ${width}: outside card's own action is Stop following, Petal-side only; quitting is a second step: ${JSON.stringify(stopAsked?.confirm)}`);
+        await js(`document.querySelector('#board .board-card[data-session-id="${BIG.id}"]').closest('.board-item').querySelector('.board-quit-instead').click()`);
+        const asked = await waitFor(async () => { const c = await js(OUTSIDE_CARD(BIG.id)); return c?.confirm?.startsWith('Quit') ? c : null; }, 3000);
+        check(asked?.confirm === `${OUTSIDE_CLOSE_CONFIRM} Yes · No` && !asked.overflow, `${theme} ${width}: Quit it instead asks where it runs, inside the card: ${JSON.stringify(asked?.confirm)}`);
         await scrollToCard(BIG.id);
         await capture(`gaps-board-outside-close-${theme}-${width}`);
         await js(`document.querySelector('#board .board-card[data-session-id="${BIG.id}"]').closest('.board-item').querySelector('.board-close-confirm .session-no').click()`);
         check(await waitFor(async () => ((await js(OUTSIDE_CARD(BIG.id)))?.confirm === null ? true : null), 3000), `${theme} ${width}: No closes nothing`);
+        // Stop following, Yes: the card leaves the Board and the counts, the summary offers Show, Show brings it back.
+        const pillOpen = "Number(/(\\d+) running on this Mac/.exec(document.getElementById('sessions-pill').title)?.[1] ?? -1)";
+        const openBefore: number = await js(pillOpen);
+        await js(`document.querySelector('#board .board-card[data-session-id="${BIG.id}"]').closest('.board-item').querySelector('.board-stop-following').click()`);
+        await waitFor(async () => ((await js(OUTSIDE_CARD(BIG.id)))?.confirm ? true : null), 3000);
+        await js(`document.querySelector('#board .board-card[data-session-id="${BIG.id}"]').closest('.board-item').querySelector('.board-stop-confirm .session-yes').click()`);
+        const unfollowed = await waitFor(async () => js(`(() => document.querySelector('#board .board-card[data-session-id="${BIG.id}"]') ? null : { summary: document.querySelector('#board .board-summary').textContent, open: ${pillOpen} })()`), 3000);
+        check(unfollowed && /1 not followed · Show$/.test(unfollowed.summary) && unfollowed.open === openBefore - 1,
+          `${theme} ${width}: Stop following hides the card and drops it from the pill, nothing quit: ${JSON.stringify(unfollowed)}`);
+        await js("document.querySelector('#board .board-show-hidden').click()");
+        check(await waitFor(async () => ((await js(OUTSIDE_CARD(BIG.id))) ? true : null), 3000), `${theme} ${width}: Show brings the card back`);
 
         const ended = await waitFor(async () => js(`(() => {
           const section = document.querySelector('#board .board-ended');
@@ -168,7 +183,7 @@ export async function gapsCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, 'open
           const banner = document.querySelector('.follow-banner');
           const text = banner?.querySelector('.follow-banner-text');
           const stop = banner?.querySelector('.follow-stop');
-          const notice = document.querySelector('.context-notice');
+          const notice = document.querySelector('.context-notice:not(.usage-limit-notice)'); // the usage-limit line borrows its look
           const close = notice?.querySelector('.context-notice-close');
           const column = document.querySelector('#latest')?.getBoundingClientRect();
           return { banner: banner && !banner.hidden ? text.textContent : null, textLeft: text ? Math.round(text.getBoundingClientRect().left) : null, columnLeft: column ? Math.round(column.left) : null,
@@ -244,6 +259,10 @@ export async function gapsCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, 'open
       await js("document.querySelector('.repos-worktree-toggle input').click()");
       const tick = await waitFor(() => js("(() => { const t = document.querySelector('.repos-worktree-toggle'); const n = document.querySelector('.repos-worktree-name'); return t.querySelector('input').checked && !n.hidden ? { height: Math.round(t.getBoundingClientRect().height), name: Math.round(n.getBoundingClientRect().width) } : null; })()"), 3000);
       check(tick && tick.height >= 24 && tick.name > 100, `${theme}: New worktree ticked shows its name field; the tick row is 24px: ${JSON.stringify(tick)}`);
+      // A new worktree needs a repo: Home and Other folder are never preselected; the hint names the repo, or says none exists.
+      const pick = await js("(() => { const s = document.querySelector('#repos .repos-row[aria-selected=\"true\"] .repos-name')?.textContent ?? null; return { selected: s, hint: document.querySelector('#repos .repos-hint').textContent }; })()");
+      check(pick && pick.selected !== 'Home folder' && !pick.selected?.startsWith('Other folder') && (pick.selected ? pick.hint.endsWith(`Using ${pick.selected}.`) : pick.hint.startsWith('No repo to make a worktree from')),
+        `${theme}: worktree tick never highlights a non-repo, and the hint matches the highlight: ${JSON.stringify(pick)}`);
       await capture(`gaps-worktree-${theme}`);
       await js('PastelTerm.repos.close()');
     }

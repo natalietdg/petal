@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetForTests, sessionSpend } from '../src/main/session-spend';
-import { BOARD_CHIP_NEW_TOKENS, contextNotice, contextNoticeDue, contextWindowFor, spendChip } from '../src/shared/session-spend';
+import { BOARD_CHIP_NEW_TOKENS, contextNotice, contextNoticeDue, contextPercentText, contextWindowFor, spendChip } from '../src/shared/session-spend';
 import { spendText } from '../src/shared/session-info';
 import { removeTempDirs, tempDir } from './helpers';
 
@@ -71,5 +71,17 @@ describe('Board chip and This session line', () => {
 
   it('names new tokens and cache re-reads apart', () => {
     expect(spendText({ newTokens: 1_200_000, cacheRead: 34_000_000 })).toBe('1.2M new tokens, 34.0M re-read from cache');
+  });
+});
+
+describe('context percent on cards and tabs', () => {
+  const spend = (contextTokens: number, contextWindow = 1_000_000) => ({ newTokens: 0, cacheRead: 0, contextTokens, contextWindow });
+  it('rounds to a whole percent and caps at 100', () => {
+    expect(contextPercentText(spend(624_000))).toBe('62%');
+    expect(contextPercentText(spend(1_200_000))).toBe('100%');
+  });
+  it('shows nothing before Petal has counted the session', () => {
+    expect(contextPercentText(null)).toBeNull();
+    expect(contextPercentText(spend(0))).toBeNull();
   });
 });

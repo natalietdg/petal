@@ -142,7 +142,10 @@
 [data-reading="print"] :is(.conclusion-when, .conclusion-label) { font-family: var(--print-mono, var(--mono-font)); font-weight: 400; color: var(--print-ink, var(--reader-fg)); }
 
 /* History's list: the mark beside the title, the conclusion's gist under it. */
-.history-concluded { flex-shrink: 0; padding: 0 8px; border-radius: 999px; background: var(--done-pill); color: var(--done-ink); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; }
+.history-concluded { flex-shrink: 0; color: var(--muted); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; } /* status, not an ask: muted words */
 .history-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--reader-fg); }
 .history-match { color: var(--muted); }
 .history-match mark { background: var(--highlight); color: var(--highlight-ink); border-radius: 2px; }
+
+/* One Concluded banner on screen (reader.ts coverPin): the summary steps aside, keeping its room, while the full banner is in view. */
+#reader-conclusion-pin.pin-covered { visibility: hidden; }

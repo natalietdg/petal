@@ -133,14 +133,15 @@ export async function agentsCheck(kit: Kit, win: BrowserWindow): Promise<void> {
   check(chip?.text === 'Agents · 1 running', `header chip counts this session's running agents: ${JSON.stringify(chip?.text)}`);
 
   const [startWidth, startHeight] = win.getContentSize();
-  const stripUpdate = { state: 'live', replies: [{ id: 'agents-strip', markdown: STRIP_REPLY, prompt: '', timestamp: new Date().toISOString() }], sessionId: 'snapshot-fixture' };
+  // An older reply's lines under a plain newest one stay off the strip (stale); the chip must still clear the header's other controls.
+  const stripUpdate = { state: 'live', replies: [{ id: 'agents-plain', markdown: 'A plain follow-up.', prompt: 'and then?', timestamp: new Date().toISOString() }, { id: 'agents-strip', markdown: STRIP_REPLY, prompt: '', timestamp: new Date().toISOString() }], sessionId: 'snapshot-fixture' };
   await js(`PastelTerm.reader.update({ ...${JSON.stringify(stripUpdate)}, tabId: PastelTerm.tabs.active().id })`);
   for (const [look] of READING_CHOICES) {
     await js(`window.pastel.look.setReading(${JSON.stringify(look)})`);
     for (const width of WIDTHS) {
       await sizeTo(width);
       const p = await js(CHIP_PROBE);
-      check(p.shown && p.notes && p.strip && p.apart && p.inside && p.hit && p.notesHit, `${look} ${width}px chip, Notes toggle and strip all shown, chip clear of each, inside the column, both clickable: ${JSON.stringify(p)}`);
+      check(p.shown && p.notes && !p.strip && p.apart && p.inside && p.hit && p.notesHit, `${look} ${width}px chip and Notes toggle shown, no stale strip, chip clear of each, inside the column, both clickable: ${JSON.stringify(p)}`);
       if (width === 800) await capture(`agents-chip-${look}-800`);
     }
   }

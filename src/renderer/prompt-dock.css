@@ -137,6 +137,18 @@
 }
 .pb-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .pb-option { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+/* Petal's own tags on a shell command: deletes, overwrites, outside this folder. */
+.pb-risks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
+.pb-risk {
+  padding: 2px 8px;
+  border: 1px solid var(--watch-ink);
+  border-radius: 999px;
+  background: var(--watch-pill);
+  color: var(--watch-ink);
+  font: 600 12px/1.4 var(--ui-font);
+}
+.pb-risk-deletes { border-width: 2px; }
+.pb-risk-note { color: var(--muted); font: 12px/1.4 var(--ui-font); }
 
 /* Claude Code's own menus (/model, /memory, /mcp), and the pointer to the terminal for any other. */
 .menu-card, .terminal-ask {
@@ -165,3 +177,11 @@
 .mc-heading:first-child { margin-top: 0; }
 .terminal-ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }
 .ta-text { margin: 0; font-weight: 600; }
+
+/* A short or narrow window: the permission card keeps to its question, command and options in less height, so the
+   reply's headline above it stays in view (reader.ts scrolls to it when the card appears). */
+@media (max-width: 900px), (max-height: 760px) {
+  .permission-bar { margin-top: 6px; padding: 8px 12px; }
+  .permission-bar .pb-details { max-height: 3.2em; overflow: auto; }
+  .permission-bar .pb-options { margin-top: 6px; }
+}

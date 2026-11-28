@@ -6,9 +6,21 @@ import { CATS } from '../src/renderer/cat-art';
 import { AWAY_PAUSE_MS, IDLE_PAUSE_MS, clockShouldRun, type ClockInputs } from '../src/renderer/motion-clock-gate';
 
 const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'cat.css'), 'utf8');
-const watched: ClockInputs = { visible: true, loops: 3, unfocusedMs: 0, idleMs: 0, working: false };
+const watched: ClockInputs = { visible: true, loops: 3, unfocusedMs: 0, idleMs: 0, working: false, scrolling: false };
 
 describe('motion clock gate', () => {
+  it('holds scenes still while the reader scrolls, even while Claude works', () => {
+    expect(clockShouldRun({ ...watched, scrolling: true })).toBe(false);
+    expect(clockShouldRun({ ...watched, scrolling: true, working: true })).toBe(false);
+  });
+
+  it('still pet and scene (and Reduce Motion) mirror one rule, so the switch stops the same animations', () => {
+    const reduce = css.match(/prefers-reduced-motion: reduce\) \{\s*([^{]+)\{ animation: none !important; \}/)?.[1].trim() ?? '';
+    const still = css.match(/:root\[data-still="on"\]\) :is\(([^)]+)\) \{ animation: none !important; \}/)?.[1] ?? '';
+    expect(reduce).toContain('#cat *');
+    expect(still).toBe(reduce);
+  });
+
   it('ticks while the window is seen and something loops', () => {
     expect(clockShouldRun(watched)).toBe(true);
   });

@@ -3,11 +3,13 @@
 import { app, BrowserWindow, Notification, webContents } from 'electron';
 import { on, send } from './ipc';
 import { isSnapshotRun } from './snapshot-mode';
-import { NotifyGate, noticeTitle, waitingLane, type Need, type SessionSignals } from '../shared/needs-you';
-import { childSignals, type ChildRow } from '../shared/subsessions';
+import * as configStore from './config-store';
+import { NotifyGate, badgeCount, noticeTitle, waitingLane, withoutHidden, type Need, type SessionSignals } from '../shared/needs-you';
+import { childSignals, stillRunning, type ChildRow } from '../shared/subsessions';
 import type { SessionRow } from './sessions-monitor';
 
 const NOTICE_MAX = 200;
+const RENUDGE_TICK_MS = 30_000;
 
 export interface HubState {
   reports: Map<number, SessionSignals[]>; // by webContents id
@@ -15,10 +17,11 @@ export interface HubState {
   orphans: ChildRow[];
   jobs?: SessionSignals[]; // factory jobs waiting on her, one row each
   outside?: SessionSignals[]; // sessions Petal did not start, from their session file and transcript
+  running?: Map<string, number>; // session id -> subagents and children still writing
 }
 
 // Each reported session with its children; parents in no Petal window still count when a child asks; orphans stand alone.
-export function laneFrom({ reports, children, orphans, jobs = [], outside = [] }: HubState): Need[] {
+export function laneFrom({ reports, children, orphans, jobs = [], outside = [], running = new Map() }: HubState): Need[] {
   const signals: SessionSignals[] = [];
   const reported = new Set<string>();
   for (const list of reports.values()) {
@@ -37,13 +40,21 @@ export function laneFrom({ reports, children, orphans, jobs = [], outside = [] }
   }
   signals.push(...jobs);
   for (const s of outside) if (!reported.has(s.sessionId)) signals.push({ ...s, children: childSignals(children.get(s.sessionId)?.rows ?? []) });
-  return waitingLane(signals);
+  return waitingLane(signals).map((need) => (running.get(need.sessionId) ? { ...need, agentsRunning: running.get(need.sessionId) } : need));
 }
+
+// Per session, the agents still at work; sessions with none are left out.
+export const runningAgents = (rows: readonly SessionRow[]): Map<string, number> =>
+  new Map(rows.map((r): [string, number] => [r.sessionId, stillRunning(r.subagents.length, r.children)]).filter(([, n]) => n > 0));
 
 const state: HubState = { reports: new Map(), children: new Map(), orphans: [], jobs: [], outside: [] };
 const gate = new NotifyGate();
 const notices = new Set<Notification>(); // held so a notice isn't collected before its click
 let shownKey = '';
+const hiddenBy = new Map<number, Set<string>>(); // by webContents id: outside sessions that window stopped following
+
+// What may badge or notify: the lane less sessions any window stopped following.
+const alertable = (needs: readonly Need[]): Need[] => withoutHidden(needs, new Set([...hiddenBy.values()].flatMap((ids) => [...ids])));
 
 export const lane = (): Need[] => laneFrom(state);
 
@@ -66,9 +77,10 @@ function openNeed(need: Need): void {
   send(target, 'waiting:open', need);
 }
 
-function notify(need: Need): void {
+function notify(need: Need, again = false): void {
   if (!Notification.isSupported()) return;
-  const notice = new Notification({ title: noticeTitle(need).slice(0, NOTICE_MAX), body: (need.text ?? '').replace(/\*\*|__|`/g, '').slice(0, NOTICE_MAX) });
+  const title = `${again ? 'Still waiting · ' : ''}${noticeTitle(need)}`;
+  const notice = new Notification({ title: title.slice(0, NOTICE_MAX), body: (need.text ?? '').replace(/\*\*|__|`/g, '').slice(0, NOTICE_MAX) });
   notices.add(notice);
   notice.on('close', () => notices.delete(notice));
   notice.on('click', () => { notices.delete(notice); openNeed(need); });
@@ -82,15 +94,33 @@ function update(): void {
   shownKey = key;
   if (changed) for (const contents of liveContents()) send(contents, 'waiting:lane', laneFor(next, contents.id));
   if (isSnapshotRun()) return; // never badges or notifies from a snapshot run
-  app.dock?.setBadge(next.length ? String(next.length) : '');
+  const alerts = alertable(next);
+  const count = badgeCount(alerts);
+  app.dock?.setBadge(count ? String(count) : '');
   const focused = BrowserWindow.getFocusedWindow() !== null;
-  for (const need of gate.next(next, focused)) notify(need);
+  for (const need of gate.next(alerts, focused)) notify(need);
+}
+
+// Customize › Sessions "Remind me again": one more notice per wait, checked each RENUDGE_TICK_MS.
+function renudge(): void {
+  if (isSnapshotRun()) return;
+  const minutes = configStore.load().attention.renudgeMinutes;
+  const focused = BrowserWindow.getFocusedWindow() !== null;
+  for (const need of gate.renudge(alertable(lane()), focused, minutes * 60_000)) notify(need, true);
 }
 
 // The sessions tick hands over each live parent's children and the orphans.
 export function setChildren(rows: readonly SessionRow[], orphans: readonly ChildRow[]): void {
   state.children = new Map(rows.filter((r) => r.children.length).map((r) => [r.sessionId, { name: r.name, rows: r.children }]));
   state.orphans = [...orphans];
+  state.running = runningAgents(rows);
+  update();
+}
+
+// Only the Board's detailed tick reads subagents; once it closes the counts would go stale, so they go.
+export function clearRunning(): void {
+  if (!state.running?.size) return;
+  state.running = new Map();
   update();
 }
 
@@ -110,6 +140,7 @@ export function setJobs(jobs: readonly SessionSignals[]): void {
 }
 
 export function registerNeedsYou(): void {
+  setInterval(renudge, RENUDGE_TICK_MS);
   on('waiting:report', (event, signals) => {
     const id = event.sender.id;
     const list = Array.isArray(signals) ? signals.map((s) => ({ ...s, windowId: id, children: [] })) : [];
@@ -117,5 +148,11 @@ export function registerNeedsYou(): void {
     state.reports.set(id, list);
     update();
     send(event.sender, 'waiting:lane', laneFor(lane(), id)); // a new window gets the lane even when nothing changed
+  });
+  on('waiting:hidden', (event, sessionIds) => {
+    const id = event.sender.id;
+    if (!hiddenBy.has(id)) event.sender.once('destroyed', () => { hiddenBy.delete(id); update(); });
+    hiddenBy.set(id, new Set(Array.isArray(sessionIds) ? sessionIds.filter((s) => typeof s === 'string') : []));
+    update();
   });
 }

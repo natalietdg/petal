@@ -5,6 +5,9 @@ import { readHead, readTail } from './jsonl-window';
 import { FALLBACK_TASK, subagentTask } from './sessions-monitor';
 import { agentStatus, finishedAfter, isFinished, latestStep, NO_STEP, STALLED_AFTER_MS, timelineItems, type AgentStatus, type TimelineItem } from './agent-steps';
 import { JsonlTail } from './transcript';
+import { splitCompleteLines } from './transcript';
+import { usageOf } from '../shared/token-usage';
+import { newTokens } from '../shared/session-spend';
 import { parseEntry, type TranscriptEntry } from './transcript-entry';
 
 const TAIL_BYTES = 64 * 1024;
@@ -24,6 +27,8 @@ export interface AgentSummary {
   toolCalls: number;
   step: string;
   headless?: boolean; // a `claude -p` child session, not a Task subagent
+  parentId?: string; // the subagent that launched this one (meta.json parentAgentId); none for the session's own
+  tokens?: number; // input, cache writes and output in its own log, when it records usage
 }
 
 export interface AgentsList {
@@ -81,10 +86,63 @@ interface Cached {
   finished: boolean;
   step: string;
   toolCalls: number;
+  parentId: string | null;
+  spend: Spend;
 }
 
 // Reread only when a file's mtime or size moves (like session-organizer.loadCached).
 const cache = new Map<string, Cached>();
+
+// A nested subagent's meta.json names the agent that launched it.
+function parentAgentId(file: string): string | null {
+  try {
+    const meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')) as { parentAgentId?: unknown };
+    return isAgentId(meta.parentAgentId) ? meta.parentAgentId : null;
+  } catch {
+    return null;
+  }
+}
+
+// New tokens per message id (Claude Code repeats a message’s usage on each of its blocks), read on from the last offset.
+interface Spend { offset: number; carry: Buffer; byId: Map<string, number>; loose: number }
+const NO_SPEND: Spend = { offset: 0, carry: Buffer.alloc(0), byId: new Map(), loose: 0 };
+
+async function countSpend(file: string, before: Spend, to: number): Promise<Spend> {
+  const spend: Spend = { offset: before.offset, carry: before.carry, byId: new Map(before.byId), loose: before.loose };
+  let handle: fs.promises.FileHandle | undefined;
+  try {
+    handle = await fs.promises.open(file, 'r');
+    const chunk = Buffer.alloc(Math.min(COUNT_CHUNK, Math.max(0, to - spend.offset)));
+    while (spend.offset < to) {
+      const { bytesRead } = await handle.read(chunk, 0, Math.min(chunk.length, to - spend.offset), spend.offset);
+      if (!bytesRead) break;
+      spend.offset += bytesRead;
+      const { lines, rest } = splitCompleteLines(spend.carry, Buffer.from(chunk.subarray(0, bytesRead)));
+      spend.carry = rest; // a line still being written waits for the next read
+      for (const line of lines) {
+        if (!line.includes('"usage"')) continue;
+        let found: ReturnType<typeof usageOf> = null;
+        try { found = usageOf(JSON.parse(line)); } catch { /* a torn line */ }
+        if (found?.id) spend.byId.set(found.id, newTokens(found.usage));
+        else if (found) spend.loose += newTokens(found.usage);
+      }
+    }
+  } catch {
+    // Unreadable now; the next listing retries from the same place.
+    return before;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+  return spend;
+}
+
+const spendTotal = (spend: Spend): number => [...spend.byId.values()].reduce((sum, n) => sum + n, spend.loose);
+
+// Its own spend; nothing when the log records no usage.
+const tokensOf = (d: Cached): { tokens?: number } => {
+  const tokens = spendTotal(d.spend);
+  return tokens ? { tokens } : {};
+};
 
 async function describe(file: string, mtime: number, size: number, birth: number): Promise<Cached> {
   const before = cache.get(file);
@@ -100,6 +158,8 @@ async function describe(file: string, mtime: number, size: number, birth: number
     finished: isFinished(entries),
     step: latestStep(entries) ?? before?.step ?? NO_STEP,
     toolCalls,
+    parentId: before?.parentId ?? parentAgentId(file),
+    spend: await countSpend(file, grew ? before.spend : NO_SPEND, size),
   };
   cache.set(file, next);
   return next;
@@ -133,7 +193,10 @@ export async function listAgents(dir: string, now = Date.now()): Promise<AgentsL
     }
     const d = await describe(file, stat.mtimeMs, stat.size, stat.birthtimeMs);
     const id = name.replace(/^agent-|\.jsonl$/g, '');
-    agents.push({ id, task: d.task, status: agentStatus(d.finished, d.mtime, now), startedAt: d.startedAt, updatedAt: d.mtime, toolCalls: d.toolCalls, step: d.step });
+    agents.push({
+      id, task: d.task, status: agentStatus(d.finished, d.mtime, now), startedAt: d.startedAt, updatedAt: d.mtime, toolCalls: d.toolCalls, step: d.step,
+      ...(d.parentId ? { parentId: d.parentId } : {}), ...tokensOf(d),
+    });
   }
   agents.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.updatedAt - a.updatedAt);
   return { agents, running: agents.filter((a) => a.status === 'running').length, total: files.length };
@@ -158,7 +221,7 @@ export async function listChildren(children: readonly HeadlessChild[], now = Dat
     }
     const d = await describe(child.file, stat.mtimeMs, stat.size, stat.birthtimeMs);
     const status = child.live ? agentStatus(false, d.mtime, now) : 'finished';
-    out.push({ id: child.agentId, task: child.name, status, startedAt: d.startedAt, updatedAt: d.mtime, toolCalls: d.toolCalls, step: d.step, headless: true });
+    out.push({ id: child.agentId, task: child.name, status, startedAt: d.startedAt, updatedAt: d.mtime, toolCalls: d.toolCalls, step: d.step, headless: true, ...tokensOf(d) });
   }
   return out;
 }
@@ -167,6 +230,13 @@ export async function listChildren(children: readonly HeadlessChild[], now = Dat
 export function mergeAgents(list: AgentsList, children: readonly AgentSummary[]): AgentsList {
   const agents = [...list.agents, ...children].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.updatedAt - a.updatedAt);
   return { agents, running: agents.filter((a) => a.status === 'running').length, total: list.total + children.length };
+}
+
+// The agent's last report (its handback, or the text that ended its turn), or null before it has one.
+export function finalReport(file: string): string | null {
+  const items = tailEntries(file).flatMap(timelineItems);
+  const report = items.findLast((item) => item.kind === 'report');
+  return report?.kind === 'report' && report.markdown.trim() ? report.markdown : null;
 }
 
 export interface TimelineUpdate {

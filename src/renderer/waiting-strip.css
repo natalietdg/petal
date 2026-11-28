@@ -1,0 +1,65 @@
+/* Waiting strip: one line above the reply box, on the reading column's axis, for what waits in another session. */
+.waiting-strip {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, var(--reading-measure));
+  justify-content: center;
+  padding: 6px var(--reading-pad-end) 0 var(--reading-pad-start);
+  overflow: hidden;
+  scrollbar-gutter: stable both-edges; /* same gutters as #composer, so both centre on one line */
+  border-top: 1px solid var(--rule);
+  background: var(--reader-bg);
+  font: 13px/1.4 var(--ui-font);
+}
+.waiting-strip[hidden] { display: none; }
+.waiting-strip:not([hidden]) + #composer { border-top-color: transparent; } /* one rule above the pair, not two */
+#app.focus-mode .waiting-strip { display: none !important; } /* reply-only hides the reply box, so the strip goes too */
+
+.waiting-strip > * { grid-area: 1 / 1; }
+.waiting-strip-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 52px 2px 4px; /* room for All in the same row */
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--reader-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.waiting-strip-open:hover { background: var(--code-bg); }
+.waiting-strip-label {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--watch-pill);
+  color: var(--watch-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.waiting-strip-text { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.waiting-strip-session, .waiting-strip-age, .waiting-strip-more { flex: none; color: var(--muted); white-space: nowrap; }
+.waiting-strip-session { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.waiting-strip-session::before, .waiting-strip-age::before, .waiting-strip-more::before { content: "· "; }
+.waiting-strip-session[hidden], .waiting-strip-age[hidden], .waiting-strip-more[hidden] { display: none; }
+
+.waiting-strip-all {
+  justify-self: end;
+  align-self: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--reader-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.waiting-strip-all:hover { color: var(--reader-fg); background: var(--code-bg); }
+.waiting-strip-open:focus-visible, .waiting-strip-all:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }

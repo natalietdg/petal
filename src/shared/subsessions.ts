@@ -24,6 +24,9 @@ export const childSignals = (children: readonly ChildRow[]): ChildSignal[] =>
   children.map((c) => ({ sessionId: c.sessionId, name: c.name, ask: c.ask, since: c.askSince }));
 
 // "3 agents · 1 waiting · 1 stalled": subagents and children together, then what needs a look.
+// Agents still at work: every listed subagent (each wrote in the last 2 minutes) and children whose run has not ended.
+export const stillRunning = (subagents: number, children: readonly ChildRow[]): number => subagents + children.filter((c) => c.status === 'running').length;
+
 export function agentsBadge(subagents: number, children: readonly ChildRow[]): string {
   const total = subagents + children.length;
   if (!total) return '';

@@ -1,4 +1,5 @@
 // The shell lines Petal types to start or reopen a session; every value in them is quoted.
+import { permissionArgs, type AskBefore } from '../shared/permission-mode';
 
 // POSIX single-quote escaping: a value can never break out of the quotes.
 export const shellQuote = (text: unknown): string => `'${String(text).replace(/'/g, `'\\''`)}'`;
@@ -24,5 +25,5 @@ export const buildStartCommand = (prompt: string, claude = 'claude'): string => 
 export const buildResumeCommand = (cwd: string, sessionId: string, claude = 'claude'): string => `cd ${shellQuote(cwd)} && ${claude} ${resumeArgs(sessionId)}\r`;
 
 // Add Session: a fresh claude in the folder she chose, so its memory and history belong to that folder; agent runs the whole session as it.
-export const buildStartInCommand = (cwd: string, claude = 'claude', agent: string | null = null): string =>
-  `cd ${shellQuote(cwd)} && ${claude}${agent ? ` --agent ${shellQuote(agent)}` : ''}\r`;
+export const buildStartInCommand = (cwd: string, claude = 'claude', agent: string | null = null, askBefore: AskBefore = 'usual'): string =>
+  `cd ${shellQuote(cwd)} && ${claude}${agent ? ` --agent ${shellQuote(agent)}` : ''}${permissionArgs(askBefore)}\r`;

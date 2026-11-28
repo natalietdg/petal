@@ -176,8 +176,8 @@ h2.foldable:hover .fold-toggle { color: var(--reader-fg); }
 }
 .fold-all:hover { color: var(--reader-fg); text-decoration: underline; text-underline-offset: 3px; }
 
-/* Copy: one small pill under each reply, copying it whole with its look. */
-.reply-copy-bar { display: flex; justify-content: flex-end; margin: 0.6em 0 0.2em; }
+/* Copy: small pills under each reply, copying it whole with its look, or as Slack text. */
+.reply-copy-bar { display: flex; justify-content: flex-end; gap: 6px; margin: 0.6em 0 0.2em; }
 .reply-copy {
   padding: 2px 10px;
   border: 1px solid var(--rule);
@@ -189,6 +189,26 @@ h2.foldable:hover .fold-toggle { color: var(--reader-fg); }
 }
 .reply-copy:hover { background: var(--rule); color: var(--reader-fg); }
 .reply-copy:focus-visible { outline: 2px solid var(--reader-fg); outline-offset: 2px; }
+.reply-copy-bar .reply-copy { min-height: 24px; }
+/* More (…): Copy for Slack and the reply's other secondary actions, in one small menu beside Copy. */
+.reply-more { position: relative; }
+.reply-more-toggle { min-width: 32px; letter-spacing: 0.08em; }
+.reply-more-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--reader-bg);
+  box-shadow: 0 8px 20px -12px var(--reader-fg);
+}
+.reply-more-menu[hidden] { display: none; }
+.reply-more-menu .reply-copy { white-space: nowrap; text-align: left; }
 
 /* Steps: a numbered badge per action, a thin line joining the badges, the Check line muted underneath. */
 .prose ol.steps { --badge: 1.6em; list-style: none; padding: 0; margin: 0.3em 0 1em; }
@@ -285,6 +305,9 @@ h2.foldable:hover .fold-toggle { color: var(--reader-fg); }
   overflow-wrap: anywhere; /* break-word leaves a long word's full width as the cell's minimum, pushing the table sideways */
   max-width: 18em;
 }
+/* markdown.ts wraps each table: one wider than the reply scrolls in its box (the box carries the table's spacing). */
+.prose .table-scroll { max-width: 100%; overflow-x: auto; margin: 0.2em 0 1.25em; }
+.prose .table-scroll > table { margin: 0; }
 /* URLs and paths may break anywhere, so one long token cannot push the table past its column. */
 .prose :is(th, td) :is(a, code) { overflow-wrap: anywhere; }
 .prose th { font-family: var(--ui-font); font-size: 0.82em; font-weight: 600; letter-spacing: 0.04em; }
@@ -473,6 +496,8 @@ li.callout { list-style-position: inside; margin-left: -1.4em; }
 .banners-bar:hover { color: var(--reader-fg); }
 .banners-bar:focus-visible { outline: 2px solid var(--reader-fg); outline-offset: 2px; }
 .banners-names { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Open, the rows right below already name themselves; the bar names them only when folded. */
+#reader-area:not(.banners-collapsed) .banners-names { display: none; }
 .banners-bar:not([hidden]) + .status-strip { margin-top: 4px; padding-top: 0; border-top: 0; }
 #reader-area.banners-collapsed :is(#reader-status-strip, #reader-conclusion-pin, #reader-prs) { display: none; }
 .status-strip .status-chip { font-size: 10px; }
@@ -705,3 +730,30 @@ li.callout { list-style-position: inside; margin-left: -1.4em; }
 .follow-stop { min-height: 24px; margin-left: -6px; padding: 2px 6px; border: none; background: none; color: var(--link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .follow-stop:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 body.following-outside #composer { display: none; }
+
+/* Her last ask beside the session name (reader.ts): one quiet line that gives way first. */
+.reader-ask {
+  flex: 0 1000 auto;
+  min-width: 0;
+  margin: 0;
+  font: 500 12px/1.4 var(--ui-font);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reader-ask[hidden] { display: none; }
+:is(.reader-session, .reader-repo):not([hidden]) ~ .reader-ask:not([hidden])::before { content: '· '; }
+
+/* "You were here": a thin rule above the first reply she hadn't seen when she came back to this tab. No animation. */
+.reader-you-were-here {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 1.2em 0;
+  color: var(--muted);
+  font: 600 11px/1 var(--ui-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.reader-you-were-here::before, .reader-you-were-here::after { content: ''; flex: 1; border-top: 1px solid var(--rule); }

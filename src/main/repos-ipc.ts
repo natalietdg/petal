@@ -13,6 +13,7 @@ import { agentsIn } from './workflow-setup';
 import { allowedClaudeHome } from './claude-folder';
 import { createSessionWorktree } from './session-worktree';
 import { worktreeName } from '../shared/session-worktree';
+import { isAskBefore } from '../shared/permission-mode';
 import type { OpenTab, TabSessions } from './tab-session';
 
 interface ReposIpcDeps {
@@ -71,17 +72,18 @@ export function registerReposIpc({ sessions, openTab }: ReposIpcDeps): void {
   // Add Session: a new tab whose shell cd's into the chosen folder and starts claude there, so home is never a silent default.
   handle('repos:agents', () => userAgents());
 
-  handle('repos:start', async (event, { target, agent = null, worktree = null }) => {
+  handle('repos:start', async (event, { target, agent = null, worktree = null, askBefore = 'usual' }) => {
+    const permission = isAskBefore(askBefore) ? askBefore : 'usual'; // only a known choice reaches the typed line
     if (agent !== null && !userAgents().some((a) => a.name === agent)) return { note: `No agent named ${String(agent)} in ~/.claude/agents.` }; // never trust the renderer's name
     const folder = await resolveFolder(event.sender, target);
     if ('note' in folder) return folder;
     // New worktree: its own folder under ~/.petal/worktrees on a new branch; the name is cleaned here, never trusted as typed.
-    const made = typeof worktree === 'string' ? createSessionWorktree(folder.cwd, worktreeName(worktree)) : folder;
+    const made = typeof worktree === 'string' ? await createSessionWorktree(folder.cwd, worktreeName(worktree)) : folder;
     if ('note' in made) return made;
     const { cwd } = made;
     // Without Claude Code the new tab only enters the folder, so no "command not found" greets her.
     const installed = await claudeInstalled();
-    const command = installed ? buildStartInCommand(cwd, (await claudeLaunch()).command, agent) : repoIndex.buildCdCommand(cwd);
+    const command = installed ? buildStartInCommand(cwd, (await claudeLaunch()).command, agent, permission) : repoIndex.buildCdCommand(cwd);
     // Snapshot runs type a shell no-op in its place and record what would have been typed, so no real claude starts.
     // The no-op never contains the recorded line's text ("cd '…"), or the shell guard would count it as a leak.
     const standIn = harnessLine(`: ${installed ? 'petal-start-claude in' : 'petal-enter-folder'} ${shellQuote(cwd)}`);

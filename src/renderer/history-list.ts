@@ -1,14 +1,20 @@
-// History's session list: all sessions or only starred ones, newest first or A–Z by title, filtered by the search box.
-// The box matches titles, notes and conclusions here, and her prompts and Claude's replies through main (history-search.ts).
+// History's session list: all sessions or only starred ones, newest first or A–Z by title, filtered by the search box
+// and by repo and branch. The box matches titles, notes and conclusions here, and her prompts and Claude's replies
+// through main (history-search.ts).
 import { el, isIpcError } from './dom';
 import { sessionNameEl } from './session-name';
 import { timeOf } from './format';
-import { dayLabel, list, openNote, search, state, titleOf, type Session } from './history-state';
-import { doResume, hoverPreview } from './history-preview';
+import { branchFilter, dayLabel, list, openNote, repoFilter, search, state, titleOf, type Session } from './history-state';
+import { branchChoices, emptyListText, keptFilter, keptSelection, matchesWhere, noteGist, repoChoices } from './history-where';
+import { tally } from './sessions-panel';
+import { doResume, hoverPreview, renderPreview } from './history-preview';
 import * as favorites from './favorites';
 import { listedFor } from '../shared/favorites';
 import { historyRows } from '../shared/subsessions';
 import { conclusionGist } from '../shared/conclusion';
+import * as tabs from './tabs';
+import { lastAskOf, moveOfNeed, newestNext } from '../shared/your-move';
+import type { Need } from '../shared/needs-you';
 
 const STATUSES = new Set(['done', 'in progress', 'blocked']);
 const SEARCH_DELAY_MS = 200; // ask main once she pauses typing
@@ -26,6 +32,40 @@ function matchSnippet(snippet: string, query: string): HTMLElement {
   return line;
 }
 
+// Its conclusion, else where it stopped when Petal closed it.
+function gistOf(session: Session): HTMLElement[] {
+  if (session.conclusion) return [el('span', 'history-snippet', conclusionGist(session.conclusion))];
+  const stopped = session.resumeNote ? noteGist(session.resumeNote.stopped) : '';
+  if (!stopped) return [];
+  const line = el('span', 'history-snippet history-stopped-gist');
+  line.append(el('span', 'history-stopped-label', 'Where it stopped'), ` ${stopped}`);
+  return [line];
+}
+
+// Each select lists what the sessions hold; a choice no longer listed stays shown so she can clear it.
+function fillSelect(select: HTMLSelectElement, anyLabel: string, values: string[], chosen: string): void {
+  const shown = chosen && !values.includes(chosen) ? [chosen, ...values] : values;
+  const key = JSON.stringify(shown);
+  if (select.dataset.options !== key) { // an open dropdown keeps its options while she types in search
+    const any = el('option', null, anyLabel);
+    any.value = '';
+    select.replaceChildren(any, ...shown.map((value) => el('option', null, value)));
+    select.dataset.options = key;
+  }
+  select.value = chosen;
+}
+
+function paintFilters(): void {
+  state.where = keptFilter(state.sessions, state.where);
+  fillSelect(repoFilter, 'All repos', repoChoices(state.sessions), state.where.repo);
+  const branches = branchChoices(state.sessions, state.where.repo);
+  fillSelect(branchFilter, 'All branches', branches, state.where.branch);
+  branchFilter.disabled = !branches.length;
+}
+
+repoFilter.addEventListener('change', () => { state.where = { repo: repoFilter.value, branch: state.where.branch }; renderList(); });
+branchFilter.addEventListener('change', () => { state.where = { ...state.where, branch: branchFilter.value }; renderList(); });
+
 function row(session: Session, match: { snippet: string; query: string } | null = null): HTMLElement {
   const item = el('button', `history-row${session.sessionId === state.selectedId ? ' selected' : ''}`);
   item.type = 'button';
@@ -41,9 +81,12 @@ function row(session: Session, match: { snippet: string; query: string } | null 
   const count = `${session.messages}${session.messagesExact ? '' : '+'} messages`;
   const meta = el('span', 'history-meta');
   if (session.organizer?.project) meta.append(el('span', 'history-project', session.organizer.project));
-  meta.append(document.createTextNode([session.shortCwd, `${dayLabel(session.lastAt)} ${timeOf(session.lastAt)}`, count].join(' · ')));
-  const gist = session.conclusion ? [el('span', 'history-snippet', conclusionGist(session.conclusion))] : [];
-  item.append(title, ...gist, ...(match ? [matchSnippet(match.snippet, match.query)] : []), meta);
+  if (session.repo) meta.append(el('span', 'history-repo', session.repo));
+  if (session.branch) meta.append(el('span', 'history-branch', session.branch));
+  meta.append(document.createTextNode([`${dayLabel(session.lastAt)} ${timeOf(session.lastAt)}`, count].join(' · ')));
+  const where = el('span', 'history-path', session.shortCwd); // secondary: one line, cut with an ellipsis
+  where.title = session.cwd ?? '';
+  item.append(title, ...gistOf(session), ...(match ? [matchSnippet(match.snippet, match.query)] : []), meta, ...(session.shortCwd ? [where] : []));
   // Click opens the session; hovering or focusing shows its preview.
   item.addEventListener('click', () => doResume(session.sessionId, openNote, false));
   item.addEventListener('mouseenter', () => hoverPreview(session.sessionId));
@@ -99,12 +142,65 @@ function searchConversations(query: string): void {
   }, SEARCH_DELAY_MS);
 }
 
+// The preview speaks for a listed row: once the repo or branch filter changes, a session it hides hands over to the first one shown.
+// Only then, so picking a session that another list leaves out (a Library link, the Favorites tab) keeps its preview.
+let followedWhere = JSON.stringify(state.where); // the filter the selection last followed
+function followSelection(shown: readonly Session[]): void {
+  const where = JSON.stringify(state.where);
+  if (where === followedWhere) return;
+  followedWhere = where;
+  const kept = keptSelection(state.selectedId, shown.map((s) => s.sessionId));
+  if (kept === state.selectedId) return;
+  state.selectedId = kept;
+  state.previewMode = 'replies';
+  void renderPreview();
+}
+
+// ---- Running now: this window's live sessions at the top, each with her ask and her move, so History never reads
+// "nothing finished" while work is under way. Picking one previews it when History lists it, else opens its tab.
+let needOf: (sessionId: string) => Need | undefined = () => undefined; // app.ts: the Waiting lane's row
+export const setNeedOf = (read: typeof needOf): void => { needOf = read; };
+
+function runningRow(tab: tabs.Tab, listed: boolean): HTMLElement {
+  const update = tab.update;
+  const sessionId = update?.sessionId ?? '';
+  const item = el('button', `history-row history-running-row${sessionId === state.selectedId ? ' selected' : ''}`);
+  item.type = 'button';
+  item.dataset.sessionId = sessionId;
+  item.dataset.tabId = tab.id;
+  const title = el('span', 'history-title');
+  title.append(sessionNameEl('span', 'history-title-text', update?.label ?? ''), el('span', 'history-live', update?.busy ? 'working' : 'live'));
+  const ask = lastAskOf(update);
+  const move = moveOfNeed(needOf(sessionId), newestNext(update?.replies ?? []));
+  const line = (label: string, text: string): HTMLElement => {
+    const span = el('span', 'history-snippet history-running-line');
+    span.append(el('span', 'history-stopped-label', label), ` ${text}`);
+    span.title = text;
+    return span;
+  };
+  item.append(title, ...(ask ? [line('You asked', ask)] : []), ...(move ? [line('Your move', move.text)] : []));
+  item.addEventListener('click', () => (listed ? hoverPreview(sessionId) : tabs.activate(tab.id)));
+  if (listed) item.addEventListener('focus', () => hoverPreview(sessionId));
+  const wrap = el('div', 'history-item');
+  wrap.append(item);
+  return wrap;
+}
+
+function runningSection(): HTMLElement[] {
+  const live = tabs.ids().map((id) => tabs.get(id)).filter((tab): tab is tabs.Tab => Boolean(tab?.update?.sessionId && tab.update.state === 'live'));
+  if (!live.length) return [];
+  const listedIds = new Set(state.sessions.map((s) => s.sessionId));
+  const head = el('h3', 'history-running-title', 'Running now');
+  return [head, ...live.map((tab) => runningRow(tab, listedIds.has(tab.update?.sessionId ?? ''))), el('h3', 'history-running-title history-past-title', 'This week')];
+}
+
 export function renderList(): void {
   const query = search.value.trim().toLowerCase();
   searchConversations(query);
-  const haystack = (s: Session) => `${titleOf(s)} ${s.title} ${s.firstPrompt} ${s.organizer?.project ?? ''} ${s.notes ?? ''} ${s.conclusion ? conclusionGist(s.conclusion) : ''}`.toLowerCase();
+  const haystack = (s: Session) => `${titleOf(s)} ${s.title} ${s.firstPrompt} ${s.organizer?.project ?? ''} ${s.repo ?? ''} ${s.branch ?? ''} ${s.notes ?? ''} ${s.conclusion ? conclusionGist(s.conclusion) : ''}`.toLowerCase();
   const snippets = found.query === query ? found.snippets : new Map<string, string>();
-  const listed = listedFor(state.sessions, favorites.ids(), state.listKind);
+  paintFilters();
+  const listed = listedFor(state.sessions, favorites.ids(), state.listKind).filter((s) => matchesWhere(s, state.where));
   const nodes = historyRows(listed, state.showHeadless);
   const nested = new Set(nodes.filter((n) => n.nested).map((n) => n.session.sessionId));
   const order = nodes.map((n) => n.session);
@@ -113,7 +209,9 @@ export function renderList(): void {
   // Sessions arrive newest first.
   if (state.sort === 'title') shown.sort(byTitle);
   const matchFor = (s: Session) => (byWords.has(s) ? null : { snippet: snippets.get(s.sessionId) ?? '', query });
-  list.replaceChildren(...shown.map((s) => {
+  followSelection(shown);
+  const running = !query && state.listKind !== 'favorites' && state.folderAllowed ? runningSection() : [];
+  list.replaceChildren(...running, ...shown.map((s) => {
     const item = row(s, matchFor(s));
     if (nested.has(s.sessionId) && state.sort === 'recent') item.classList.add('history-row-nested');
     if (s.headless) item.append(el('span', 'agent-headless', 'headless'));
@@ -126,7 +224,8 @@ export function renderList(): void {
   if (shown.length) return;
   const favs = state.listKind === 'favorites';
   const searching = query && found.query !== query;
-  const empty = searching ? 'Searching conversations…' : query ? 'No sessions match.' : favs ? 'Star a session to keep it here.' : 'No sessions this past week.';
+  const filtered = Boolean(state.where.repo || state.where.branch);
+  const empty = emptyListText({ searching: Boolean(searching), query: Boolean(query), filtered, favorites: favs, liveOpen: tally().total > 0 });
   list.append(el('p', 'history-empty', empty));
-  if (!query && !favs) list.append(organizerOffer());
+  if (!query && !favs && !filtered) list.append(organizerOffer());
 }

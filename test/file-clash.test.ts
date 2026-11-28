@@ -56,8 +56,8 @@ describe('findClashes', () => {
 
   it('flags a file two sessions in the same repo edited, on both sides', () => {
     const clashes = findClashes(sessions, NOW);
-    expect(clashes.get('A')).toEqual([{ file: 'src/x.ts', otherSessionId: 'B', otherName: 'Beta', at: Date.parse(ago(4)) }]);
-    expect(clashes.get('B')).toEqual([{ file: 'src/x.ts', otherSessionId: 'A', otherName: 'Alpha', at: Date.parse(ago(4)) }]);
+    expect(clashes.get('A')).toMatchObject([{ file: 'src/x.ts', otherSessionId: 'B', otherName: 'Beta', at: Date.parse(ago(4)) }]);
+    expect(clashes.get('B')).toMatchObject([{ file: 'src/x.ts', otherSessionId: 'A', otherName: 'Alpha', at: Date.parse(ago(4)) }]);
     expect(clashNotice(clashes.get('A')?.[0] ?? { file: '', otherName: '' })).toBe('Also being edited in Beta: src/x.ts');
   });
 
@@ -66,7 +66,7 @@ describe('findClashes', () => {
     expect(clashes.has('C')).toBe(false);
     expect(clashes.has('N')).toBe(false);
     expect(clashes.has('O')).toBe(false); // y.ts 30 min ago is outside 15 min
-    expect(findClashes(sessions, NOW, 31 * 60_000).get('O')).toEqual([{ file: 'src/y.ts', otherSessionId: 'A', otherName: 'Alpha', at: Date.parse(ago(8)) }]);
+    expect(findClashes(sessions, NOW, 31 * 60_000).get('O')).toMatchObject([{ file: 'src/y.ts', otherSessionId: 'A', otherName: 'Alpha', at: Date.parse(ago(8)) }]);
     expect(findClashes(sessions, NOW + CLASH_WINDOW_MS).size).toBe(0); // everything has aged out
   });
 

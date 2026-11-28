@@ -5,10 +5,12 @@ import { parseStationLine, stationBarHtml, type StationProgress } from '../share
 import { loopBarHtml, parseLoopLine, type LoopProgress } from '../shared/loop-line';
 import { parseTaskLine, TASK_STATE_WORDS, type TaskLine } from '../shared/task-line';
 import { parseStatusLine, STATUS_TITLES, type StatusKey } from '../shared/status-lines';
-import { foldSections, liftSummary } from './fold';
+import { foldSections, foldToAnswer, isAnswerOnly, liftSummary } from './fold';
+import { opensWithRecap } from '../shared/answer-first';
 import { isAssumedTitle, isCheckedLabel, isOpenThreadsHeading } from '../shared/reply-threads';
 import { inlineImages } from './reply-images';
 import { highlightCodeBlocks } from './syntax';
+import { addCodeCopyButtons } from './code-copy';
 
 const LABELS: Record<string, string> = { 'done': 'done', 'why': 'why', 'watch out': 'watch', 'decide': 'decide', 'next': 'next' };
 
@@ -96,6 +98,27 @@ function shortenBareLinks(root: HTMLElement): void {
     link.textContent = label;
     link.setAttribute('title', href);
     link.classList.add('bare-link');
+  }
+}
+
+// Labelled lines written without a blank line between them ("**Done:** …\n**Decide:** …") become one paragraph each.
+const endsLine = (node: Node | undefined): boolean => node?.nodeName === 'BR' || (node?.nodeType === Node.TEXT_NODE && /\n\s*$/.test(node.textContent ?? ''));
+function splitLabelledLines(root: HTMLElement): void {
+  for (const paragraph of root.querySelectorAll('p')) {
+    const children = [...paragraph.childNodes];
+    const starts = children.filter((node, i) => i > 0 && node.nodeName === 'STRONG' && labelKey(node) && endsLine(children[i - 1]));
+    for (const start of starts.reverse()) { // last first, so each new paragraph lands right after the original
+      const line = document.createElement('p');
+      for (let node: ChildNode | null = start; node;) {
+        const next: ChildNode | null = node.nextSibling;
+        line.append(node);
+        node = next;
+      }
+      const end = paragraph.lastChild;
+      if (end?.nodeName === 'BR') end.remove();
+      else if (end) end.textContent = (end.textContent ?? '').replace(/\s+$/, '');
+      paragraph.after(line);
+    }
   }
 }
 
@@ -227,6 +250,17 @@ function wrapStory(root: HTMLElement): void {
   }
 }
 
+// With Just the answer on, a reply that opens with a recap ("I looked at…", "Let me…") gets a quiet line saying so.
+function markRecap(root: HTMLElement): void {
+  const first = root.firstElementChild;
+  const opener = first?.classList.contains('story-head') ? first.firstElementChild : first;
+  if (opener?.nodeName !== 'P' || !opensWithRecap(textOf(opener))) return;
+  const marker = document.createElement('p');
+  marker.className = 'answer-missing';
+  marker.textContent = 'No clear answer up top';
+  root.prepend(marker);
+}
+
 // fold: a reply's key, so its sections fold and keep what she opened across redraws; other prose never folds.
 // images: a reply's pictures become thumbnails; cwd is the session's folder, for relative paths.
 // One line of inline markdown (code, bold, links) as sanitised HTML, without the reply page treatment.
@@ -237,9 +271,11 @@ export function render(markdownText: string, options: { fold?: string; images?: 
   const root = document.createElement('div');
   root.className = 'prose';
   root.innerHTML = html;
+  addCodeCopyButtons(root); // before highlighting, which rewrites a diff block's text
   highlightCodeBlocks(root);
   if (options.images) inlineImages(root, options.images.cwd); // first, so a remote image's link gets its short label below
   shortenBareLinks(root); // first, so headline length counts the label, not the URL
+  splitLabelledLines(root);
   tagCallouts(root);
   tagHeadline(root); // after callouts, so a leading label is never the headline
   tagChecked(root);
@@ -250,5 +286,20 @@ export function render(markdownText: string, options: { fold?: string; images?: 
   tagEnd(root);
   wrapStory(root); // last: the taggers above look at top-level siblings
   if (folds) foldSections(root, options.fold ?? '');
+  if (options.fold !== undefined && isAnswerOnly()) {
+    markRecap(root);
+    foldToAnswer(root, options.fold);
+  }
+  scrollWideTables(root); // last: a wrapper must not change what the taggers above see
   return root;
+}
+
+// A table with more columns than the reply is wide scrolls inside its own box, never the whole reader sideways.
+function scrollWideTables(root: HTMLElement): void {
+  for (const table of root.querySelectorAll('table')) {
+    const box = document.createElement('div');
+    box.className = 'table-scroll';
+    table.replaceWith(box);
+    box.append(table);
+  }
 }

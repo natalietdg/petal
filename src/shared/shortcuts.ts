@@ -12,6 +12,8 @@ export const ACCEL = {
   previousTab: 'CmdOrCtrl+Shift+[',
   nextTabCtrl: 'Ctrl+Tab',
   previousTabCtrl: 'Ctrl+Shift+Tab',
+  lastTab: 'CmdOrCtrl+9', // ⌘1–8 are tabAccelerator; ⌘9 is the last tab, as in Chrome and iTerm
+  nextWaiting: 'CmdOrCtrl+J',
   closeTab: 'CmdOrCtrl+W',
   closeWindow: 'CmdOrCtrl+Shift+W',
   minimiseTerminal: 'CmdOrCtrl+R',
@@ -28,8 +30,9 @@ export const ACCEL = {
   actualSize: 'CmdOrCtrl+0',
 } as const;
 
-export const themeAccelerator = (index: number): string => `CmdOrCtrl+${index + 1}`;
-export const readingAccelerator = (index: number): string => `CmdOrCtrl+Alt+${index + 1}`; // ⇧⌘3 and ⇧⌘4 belong to macOS screenshots
+export const TAB_JUMPS = 8;
+export const tabAccelerator = (index: number): string => `CmdOrCtrl+${index + 1}`;
+export const themeAccelerator = (index: number): string => `Ctrl+CmdOrCtrl+${index + 1}`; // ⌘1–9 belong to tabs
 
 const GLYPHS: Record<string, string> = {
   CmdOrCtrl: '⌘', Cmd: '⌘', Command: '⌘', Ctrl: '⌃', Control: '⌃', Alt: '⌥', Option: '⌥', Shift: '⇧',
@@ -66,6 +69,7 @@ const keyRow = (does: string, ...combos: string[]): GuideRow => ({ keys: combos.
 
 const THEME_LABELS = Object.values(themesJson).map((theme) => theme.label);
 const themeAccelerators = THEME_LABELS.map((_, index) => themeAccelerator(index));
+const tabAccelerators = Array.from({ length: TAB_JUMPS }, (_, index) => tabAccelerator(index));
 
 export const GUIDE: readonly GuideGroup[] = [
   {
@@ -90,6 +94,9 @@ export const GUIDE: readonly GuideGroup[] = [
       menuRow('New window', ACCEL.newWindow),
       menuRow('Next tab', ACCEL.nextTab, ACCEL.nextTabCtrl),
       menuRow('Previous tab', ACCEL.previousTab, ACCEL.previousTabCtrl),
+      { keys: [[...keyChips(tabAccelerator(0)).slice(0, -1), `1–${TAB_JUMPS}`]], does: `Go to tab 1 to ${TAB_JUMPS}`, accelerators: tabAccelerators },
+      menuRow('Go to the last tab', ACCEL.lastTab),
+      menuRow('Go to the next session waiting on you, most urgent and oldest first', ACCEL.nextWaiting),
       menuRow('Close tab', ACCEL.closeTab),
       menuRow('Close window', ACCEL.closeWindow),
       menuRow('Stop Claude while it works (Esc in the terminal)', ACCEL.stopClaude),
@@ -104,13 +111,14 @@ export const GUIDE: readonly GuideGroup[] = [
   {
     title: 'Reading',
     rows: [
-      ...READING_CHOICES.map(([, label], index) => menuRow(label, readingAccelerator(index))),
+      { gesture: 'View menu or Customize › Look', does: `Reading style: ${READING_CHOICES.map(([, label]) => label).join(', ')}` }, // no keys: ⌥⌘N is iTerm's window switch
       { keys: [[...keyChips(themeAccelerator(0)).slice(0, -1), `1–${THEME_LABELS.length}`]], does: `Theme: ${THEME_LABELS.join(', ')}`, accelerators: themeAccelerators },
       menuRow('Bigger text: the terminal when it has focus, else the reader', ACCEL.biggerText, ACCEL.biggerTextPlus),
       menuRow('Smaller text', ACCEL.smallerText),
       menuRow('Actual size', ACCEL.actualSize),
-      menuRow('Find in the reader', ACCEL.findInReader),
+      menuRow('Find: in the terminal when it has focus, else the reader', ACCEL.findInReader),
       keyRow('Next or previous match (find bar open)', 'Enter', 'Shift+Enter'),
+      keyRow('Next or previous match (terminal find bar)', 'Down', 'Up'),
       { gesture: 'Click the bar above the status lines', does: 'Folds the status lines, conclusion and PRs' },
     ],
   },

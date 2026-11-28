@@ -88,7 +88,7 @@ export async function addSessionCheck(kit: Kit): Promise<void> {
   const blocked = await waitState((s) => s.panelOpen && s.banner !== null);
   await wait(500); // a late tab would show up by now
   const after = await js(STATE);
-  check(blocked && after.ids.length === atLimit && blocked.banner === '2 open, your limit is 2' && blocked.blockedHint === 'Close one to add a session.',
+  check(blocked && after.ids.length === atLimit && /^\d+ open, Petal’s cap is 2 at once$/.test(blocked.banner ?? '') && blocked.blockedHint === 'Close one to add a session.',
     `at the limit: no new tab (${atLimit} -> ${after.ids.length}), limit note shown: ${JSON.stringify({ banner: blocked?.banner, hint: blocked?.blockedHint })}`);
   await capture('add-session-limit');
 

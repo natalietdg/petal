@@ -1,6 +1,6 @@
 // A playing CSS animation redraws at 60 fps even between steps (~5% CPU for the cat alone).
 // Infinite ones are held at playbackRate 0 (still "running") and moved on here only when their look changes.
-import { clockShouldRun } from './motion-clock-gate';
+import { SCROLL_HOLD_MS, clockShouldRun } from './motion-clock-gate';
 import { stepAt, stepTiming, type StepTiming } from './motion-steps';
 
 const TICK_MS = 180; // ~5.5 fps: one frame per step of the fastest scene motion (winter fire, 180 ms)
@@ -44,6 +44,7 @@ function step(now: number): void {
 const cat = document.getElementById('cat');
 let blurredAt: number | null = document.hasFocus() ? null : performance.now();
 let activeAt = performance.now(); // last input or Claude busy/idle change
+let scrolledAt = -Infinity; // last scroll inside the reader
 
 // Hidden, nothing looping, left in the background or idle while Claude rests: no ticks at all.
 function wanted(now: number): boolean {
@@ -53,6 +54,7 @@ function wanted(now: number): boolean {
     unfocusedMs: blurredAt === null ? 0 : now - blurredAt,
     idleMs: now - activeAt,
     working: cat?.classList.contains('busy') ?? false,
+    scrolling: now - scrolledAt < SCROLL_HOLD_MS,
   });
 }
 
@@ -92,4 +94,15 @@ window.addEventListener('focus', () => { blurredAt = null; activeAt = performanc
 // Any input wakes a clock the idle limit stopped; while it runs, this is one assignment.
 const wake = (): void => { activeAt = performance.now(); if (!timer) refresh(); };
 for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) window.addEventListener(type, wake, { capture: true, passive: true });
+// A scroll in the reader (hers or a streaming reply's) holds scenes on their frame; they move again once it has stopped.
+const reader = document.getElementById('reader');
+let resume: ReturnType<typeof setTimeout> | undefined;
+window.addEventListener('scroll', (event) => {
+  if (!(event.target instanceof Node) || !reader?.contains(event.target)) return;
+  scrolledAt = performance.now();
+  activeAt = scrolledAt;
+  stop();
+  clearTimeout(resume);
+  resume = setTimeout(refresh, SCROLL_HOLD_MS);
+}, { capture: true, passive: true });
 refresh();

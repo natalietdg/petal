@@ -49,7 +49,8 @@ const READ_BACK = `(() => {
 export async function copyReplyCheck(kit: Kit): Promise<void> {
   const { js, wait, waitFor, log, capture, applyTheme } = kit;
   const check = (ok: unknown, what: string) => log(`${ok ? 'ok' : 'FAIL'} copy reply: ${what}`);
-  const button = "document.querySelector('#latest .reply-copy')";
+  const button = "document.querySelector('#latest .reply-copy:not(.reply-copy-slack):not(.reply-more-toggle)')"; // Copy itself; Slack sits in More
+  const slackButton = "document.querySelector('#latest .reply-copy-slack')";
 
   // The fixture feed can redraw its own reply; re-send the sample whenever it is gone.
   const showSample = async () => {
@@ -61,7 +62,7 @@ export async function copyReplyCheck(kit: Kit): Promise<void> {
   await js(`window.__copied = null; navigator.clipboard.write = async (items) => {
     const item = items[0];
     window.__copied = { html: await (await item.getType('text/html')).text(), text: await (await item.getType('text/plain')).text() };
-  }; true`);
+  }; navigator.clipboard.writeText = async (text) => { window.__slack = text; }; true`);
   try {
     for (const theme of THEMES) {
       applyTheme(theme, { persist: false });
@@ -80,6 +81,10 @@ export async function copyReplyCheck(kit: Kit): Promise<void> {
       check(got.noControls && got.noClasses, `${theme}: no buttons or class names travel with it`);
       check(await js("Boolean(document.querySelector('#latest .story-section.folded'))"), `${theme}: the section is still folded on screen after copying`);
       if (theme === THEMES[0]) {
+        await js(`window.__slack = null; ${slackButton}.click()`);
+        const slack: string | null = await waitFor(() => js('window.__slack'), 3000);
+        check(slack?.startsWith('*Copying a reply keeps its look.*') && slack.includes('\n\n*What travels*\n\n') && slack.includes('*Next:* paste it into Google Docs.') && !slack.includes('**') && !slack.includes('=='),
+          `Copy for Slack writes mrkdwn text: ${JSON.stringify(slack)}`);
         await js(`${button}.scrollIntoView({ block: 'center' })`);
         await capture('copy-reply-button');
       }
@@ -91,7 +96,7 @@ export async function copyReplyCheck(kit: Kit): Promise<void> {
     check(await waitFor(async () => (await js(`${button}.textContent`)) === 'Copy failed' || null, 3000), 'a refused copy says so');
     await wait(50);
   } finally {
-    await js('delete navigator.clipboard.write; delete document.execCommand; delete window.__copied; true');
+    await js('delete navigator.clipboard.write; delete navigator.clipboard.writeText; delete document.execCommand; delete window.__copied; delete window.__slack; true');
     applyTheme('paleSky', { persist: false });
   }
 }

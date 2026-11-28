@@ -61,6 +61,7 @@ export interface LoopInputs {
   fixerBusy: boolean;
   fixesDone: readonly { name: string; at: number }[];
   now: number;
+  testerEditing?: readonly string[]; // test files the testing agent is writing in its current turn
 }
 
 export interface LoopStep { queue: QueuedBug[]; events: Record<AgentRole, LoopEvent[]>; send: QueueMessage[] }
@@ -275,3 +276,15 @@ export function finishedRounds(tester: readonly AgentAction[], fixer: readonly A
 
 // "Round 2", "Round 1 so far", "So far": the label next to the round's tokens.
 export const roundLabel = (r: RoundTokens): string => (r.round === null ? 'So far' : r.done ? `Round ${r.round}` : `Round ${r.round} so far`);
+
+// ---- The loop panel's note after Start: "are starting" holds only while both still are; then it says each one's real state.
+const STATE_PHRASE: Record<AgentState, string> = { starting: 'is starting', working: 'is working', idle: 'is idle', asking: 'is waiting on you', ended: 'has stopped', closed: 'is closed' };
+const STARTING_NOTE = /\b(?:is|are) starting\./;
+
+export interface HeadAgent { name: string; state: AgentState | null; problem: string | null } // problem: why it can't be reached
+export function loopHeadNote(note: string, agents: readonly HeadAgent[]): string {
+  if (!STARTING_NOTE.test(note)) return note;
+  const known = agents.filter((a): a is HeadAgent & { state: AgentState } => a.state !== null);
+  if (!known.length || known.every((a) => a.state === 'starting' && !a.problem)) return note;
+  return known.map((a) => a.problem ?? `${a.name} ${STATE_PHRASE[a.state]}.`).join(' ');
+}

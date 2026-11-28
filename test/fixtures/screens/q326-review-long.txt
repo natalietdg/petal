@@ -1,0 +1,24 @@
+
+Review your answers
+
+ │ ● Colour theme: Which colour theme should the app use by default when someone first opens it?
+ │   This choice sets the starting look before any personal preference is saved, and it affects how
+ │   readable the screen feels in bright or dim rooms.
+   → Follow system
+ │ ● Notifications: How often should the app send reminders and alerts to each user by default?
+ │   Frequent alerts keep people engaged, but too many can cause them to mute the app or switch off
+ │   notifications entirely. Choose carefully.
+   → Daily digest
+ │ ● Saving: Should edits be saved automatically as people type, or only when they press a save
+ │   button? This decision affects how often the app contacts the server, how much work is lost on a
+ │   crash, and how confident users feel.
+   → Auto-save
+ │ ● Privacy: Should new accounts make activity visible to others by default, or keep it private
+ │   until the person chooses to share? Default settings shape what most people never bother to
+ │   change, so this choice deserves careful thought.
+   → Private by default
+
+Ready to submit your answers?
+
+❯ 1. Submit answers
+  2. Cancel

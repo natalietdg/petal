@@ -32,7 +32,7 @@ beforeEach(async () => {
   const file = writeJsonl(path.join(tempDir(), 'session.jsonl'), [userEntry('tidy me'), assistantEntry('done')]);
   spawned.sessions = [{
     sessionId: 's1', file, cwd: '/work', title: '', firstPrompt: '', lastAt: fs.statSync(file).mtimeMs,
-    messages: 2, messagesExact: true, shortCwd: '/work', live: false,
+    messages: 2, messagesExact: true, shortCwd: '/work', live: false, repo: null, branch: null,
   }];
   vi.resetModules();
   organizer = await import('../src/main/session-organizer');

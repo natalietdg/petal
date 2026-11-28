@@ -21,9 +21,24 @@
 .waiting-text code { padding: 0.05em 0.35em; border-radius: 4px; background: var(--code-bg); font-size: 0.9em; }
 
 /* Session · how long ago: one quiet line. */
-.waiting-meta { display: flex; gap: 10px; margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.waiting-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .waiting-session { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .waiting-ago { flex: none; }
+.waiting-running, .waiting-tty { flex: none; white-space: nowrap; }
+.waiting-tty { font-family: var(--mono-font, ui-monospace, monospace); font-size: 12px; }
+.waiting-copy {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--reader-bg);
+  color: var(--reader-fg);
+  font: 12px var(--ui-font);
+  cursor: pointer;
+}
+.waiting-copy:hover { background: var(--code-bg); }
+.waiting-copy:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
 
 /* The Board dock button's count of what waits on her, in the decide colour; stays in icon-only mode. */
 .dock-badge {
@@ -36,3 +51,13 @@
 }
 .dock-badge[hidden] { display: none; }
 :where(.fit-icons) .dock-badge { margin-left: 2px; padding: 0 5px; }
+
+/* A row's own answer: a permission prompt's options, Answer, or Open session. */
+.waiting-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.waiting-action {
+  min-height: 24px; padding: 2px 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--reader-bg);
+  color: var(--reader-fg); font: 600 12.5px var(--ui-font); cursor: pointer;
+}
+.waiting-action:hover { background: var(--code-bg); }
+.waiting-action:disabled { opacity: 0.6; cursor: default; }
+.waiting-action:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }

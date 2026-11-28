@@ -1,7 +1,7 @@
 // Replies view: a contents rail in the left gutter listing the replies on screen; a click jumps to one.
 // Skipped in Book, whose left page carries the margin notes (#790), and whenever the gutter is too narrow.
 import { el } from './dom';
-import { railTitle, showsRail, type RailEntry } from '../shared/contents-rail';
+import { inRail, railTitle, showsRail, type RailEntry } from '../shared/contents-rail';
 
 const rail = el('nav', 'contents-rail');
 rail.setAttribute('aria-label', 'Contents');
@@ -39,6 +39,7 @@ function entryOf(reply: HTMLElement): RailEntry | null {
   const replyId = reply.dataset.replyId;
   if (!replyId) return null;
   const headline = reply.querySelector('.headline')?.textContent ?? null;
+  if (!inRail(headline, Boolean(reply.querySelector(':scope > .reader-you')))) return null;
   const opening = reply.querySelector('.prose p:not(.headline)')?.textContent ?? '';
   return { replyId, title: railTitle(headline, opening) };
 }

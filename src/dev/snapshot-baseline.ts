@@ -11,6 +11,7 @@ import { applyReading, settings } from '../main/look';
 import * as fixtures from '../main/snapshot-mode';
 import { resizeOffscreen } from '../main/snapshot-window';
 import { testingDir } from '../main/testing-store';
+import { reposRoot } from '../main/petal-home';
 import type { Kit } from './snapshot';
 import { keepActivity } from './snapshot-activity';
 
@@ -81,6 +82,19 @@ const STORES = {
   cost: () => path.join(path.dirname(libraryDir()), 'library-last-run.json'),
 };
 type StoreName = keyof typeof STORES;
+
+// Files under a store written in the last two minutes, to name what a step left behind.
+function recentFiles(root: string): string[] {
+  const out: string[] = [];
+  const walk = (at: string, rel: string) => {
+    if (!fs.existsSync(at)) return;
+    const stat = fs.statSync(at);
+    if (stat.isDirectory()) { for (const name of fs.readdirSync(at)) walk(path.join(at, name), `${rel}/${name}`); return; }
+    if (Date.now() - stat.mtimeMs < 120_000) out.push(rel);
+  };
+  walk(root, '');
+  return out.slice(0, 10);
+}
 
 function fingerprint(target: string): string {
   const hash = crypto.createHash('sha256');
@@ -216,7 +230,7 @@ export async function captureBaseline(kit: Kit, win: BrowserWindow): Promise<Ste
     flushActivity();
     for (const name of Object.keys(STORES) as StoreName[]) {
       if (storePrint(name) === baseline.stores[name]) continue;
-      leaks.push(`${name} store changed${name === 'activity' ? ` ${JSON.stringify(newEvents())}` : ''}`);
+      leaks.push(`${name} store changed${name === 'activity' ? ` ${JSON.stringify(newEvents())}` : name === 'testing' ? ` ${JSON.stringify(recentFiles(STORES.testing()))}` : ''}`);
       restoreStore(name);
     }
 
@@ -248,6 +262,21 @@ export function withStandInClaude(name: string, step: () => Promise<unknown>, ou
   };
 }
 
+const SETTLE_MS = 2000; // Testing's refresh awaits git and log reads; this outlasts one
+
+// Every fixture repo's test lock off, as if she chose it, so no later lock tick writes into the testing store.
+function lockFixturesOff(): void {
+  let keys: string[];
+  try { keys = fs.readdirSync(reposRoot()); } catch { return; }
+  for (const key of keys) {
+    const file = path.join(reposRoot(), key, 'lock.json');
+    try {
+      const lock = JSON.parse(fs.readFileSync(file, 'utf8')) as { enabled?: boolean };
+      if (lock.enabled) fs.writeFileSync(file, `${JSON.stringify({ ...lock, enabled: false, chosenAt: Date.now() }, null, 2)}\n`);
+    } catch { /* no lock here */ }
+  }
+}
+
 // A step whose job is to write a store (Library notes, test runs, their Activity events) declares it here; each goes back as it was after.
 export function keepingStores(names: readonly StoreName[], step: () => Promise<unknown>, outDir: string): () => Promise<void> {
   return async () => {
@@ -260,6 +289,10 @@ export function keepingStores(names: readonly StoreName[], step: () => Promise<u
     try {
       await step();
     } finally {
+      if (names.includes('testing')) {
+        lockFixturesOff(); // the lock is on by default; its 10s tick would keep writing approved copies
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS)); // a Testing refresh still in flight lands before the restore
+      }
       for (const { at, copy } of copies) {
         fs.rmSync(at, { recursive: true, force: true });
         if (fs.existsSync(copy)) fs.renameSync(copy, at);

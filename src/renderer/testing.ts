@@ -25,9 +25,14 @@ import { lockBar, noSuite, noTasks, sessionPicker, suiteChangeLine, taskPicker }
 import { criteriaPanel, filterBar, optInList } from './testing-suite-view';
 import { scenarioBlock } from '../shared/scenario-run';
 import { agentName } from '../shared/agent-names';
+import { loopHeadNote } from '../shared/agent-loop';
 import { prdOf } from '../shared/test-scope';
-import { LEVELS, asSuiteStage, forTask, shownStages, stagesToRun, type Level, type RepoSuite } from '../shared/repo-suite';
+import { LEVELS, asSuiteStage, emptySuite, forTask, shownStages, stagesToRun, type Level, type RepoSuite } from '../shared/repo-suite';
 import { draftRequest } from '../shared/suite-draft';
+import { firstFailure, firstFailureText, signOffText, type MovePlan } from '../shared/testing-trust';
+import { signOffChecklist } from './testing-signoff';
+import { diffView } from './code-review-cards';
+import { when } from './testing-view';
 import { keepTarget, type TestTarget } from '../shared/task-testing';
 import type { Prd, Task } from '../shared/tasks';
 
@@ -47,9 +52,18 @@ editButton.type = 'button';
 editButton.title = 'The repo’s stages';
 const runButton = el('button', 'tst-button tst-primary', 'Run');
 runButton.type = 'button';
-tools.append(editButton, runButton);
+const signButton = el('button', 'tst-button tst-sign', 'Sign off this commit');
+signButton.type = 'button';
+signButton.title = 'Records this commit, each stage’s result, the manual checks and the scenarios accepted. Refused while a stage fails, is inconclusive or hasn’t run.';
+tools.append(editButton, signButton, runButton);
 const savedIn = el('p', 'tst-saved-in'); // where the suite lives: Petal's folder, never the repo
-head.append(suiteTitle, summary, tools, savedIn);
+const signedLine = el('p', 'tst-signed'); // the latest sign-off
+const signChecklist = el('div', 'tst-signoff-box'); // flaky and quarantined tests to tick before a sign-off
+signChecklist.hidden = true;
+head.append(suiteTitle, summary, tools, signChecklist, savedIn, signedLine);
+const diffBox = el('section', 'tst-diffbox'); // a run's changed test files
+diffBox.setAttribute('aria-label', 'Test changes');
+diffBox.hidden = true;
 
 const pickerBox = el('div', 'tst-pickerbox');
 const changeBox = el('div', 'tst-changebox');
@@ -83,7 +97,7 @@ function zone(label: string, ...children: HTMLElement[]): HTMLElement {
   box.append(...children);
   return box;
 }
-const suiteZone = zone('Suite', head, confirmBox, changeBox, filterBox, strip, editor, results);
+const suiteZone = zone('Suite', head, confirmBox, changeBox, filterBox, strip, editor, diffBox, results);
 const scenariosZone = zone('Scenarios & bugs', el('h3', 'tst-zone-title', 'Scenarios & bugs'), criteriaBox);
 const agentsZone = zone('Agents', el('h3', 'tst-zone-title', 'Agents'), pickerBox, loopPanel.element); // the lanes follow, below
 scenariosZone.classList.add('advanced-only'); // scenarios, manual checks, ADO copy and the bug queue are Advanced tools
@@ -99,6 +113,7 @@ let selectedRun: string | null = null; // null: the latest result of each stage
 let selectedStage: string | null = null;
 let draft: RepoSuite | null = null; // set while editing the repo's suite
 let confirming: { again: () => Promise<void>; commands: { name: string; command: string; isNew: boolean }[] } | null = null; // again: the same run, confirmed
+let moving: MovePlan | null = null; // Move tests into the repo, waiting for her confirm
 let message = '';
 let folderAllowed = true;
 let poll: ReturnType<typeof setInterval> | null = null;
@@ -250,8 +265,11 @@ function drawHead(): void {
   summary.replaceChildren(data?.project ? headLine() : '');
   suiteTitle.hidden = !data?.project;
   const shownDir = data?.project ? data.suite.shownDir : null;
-  savedIn.textContent = shownDir ? `Saved in Petal · ${shownDir}` : '';
+  savedIn.textContent = shownDir ? `${p?.testsInRepo ? 'Tests kept in the repo · suite' : 'Saved in Petal'} · ${shownDir}` : '';
   savedIn.hidden = !shownDir;
+  const signed = data?.project ? data.trust.signOff : null;
+  signedLine.textContent = signed ? signOffText(signed, when(signed.at)) : '';
+  signedLine.hidden = !signed;
   if (data?.project && (picked() || data.elsewhere)) {
     const change = el('button', 'tst-link tst-change-session', 'Change session');
     change.type = 'button';
@@ -265,6 +283,8 @@ function drawHead(): void {
   runButton.textContent = busy ? 'Running…' : runs.length === p?.stages.length ? 'Run all' : `Run ${runs.length} stage${runs.length === 1 ? '' : 's'}`;
   runButton.title = 'Runs the stages shown. Opt-in stages run only when turned on.';
   editButton.disabled = !onTask || draft !== null;
+  signButton.hidden = !p;
+  signButton.disabled = busy || draft !== null;
 }
 
 function drawNote(): void {
@@ -290,7 +310,8 @@ function drawNote(): void {
 
 function drawConfirm(): void {
   confirmBox.replaceChildren();
-  confirmBox.hidden = !confirming;
+  confirmBox.hidden = !confirming && !moving;
+  if (moving) { drawMove(moving); return; }
   if (!confirming) return;
   const list = el('ol', 'tst-confirm-list');
   for (const c of confirming.commands) {
@@ -317,6 +338,44 @@ function drawConfirm(): void {
   go.focus();
 }
 
+// Move tests into the repo: every file and where it lands; files already there are left as they are.
+function drawMove(plan: MovePlan): void {
+  const list = el('ol', 'tst-confirm-list');
+  for (const f of plan.files) {
+    const item = el('li');
+    item.append(el('code', null, f.to));
+    if (f.exists) item.append(el('span', 'tst-new', 'already there, kept'));
+    list.append(item);
+  }
+  const fresh = plan.files.filter((f) => !f.exists).length;
+  const go = el('button', 'tst-button tst-primary', `Copy ${fresh} file${fresh === 1 ? '' : 's'}`);
+  go.type = 'button';
+  go.disabled = !fresh;
+  go.addEventListener('click', () => void moveTests(true));
+  const cancel = el('button', 'tst-button', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => { moving = null; drawAll(); });
+  const actions = el('div', 'tst-actions');
+  actions.append(go, cancel);
+  confirmBox.append(
+    el('p', 'tst-confirm-title', 'Copy these tests into the repo?'), list,
+    el('p', 'tst-muted', 'Each file is copied from Petal’s suite folder to the same path in this checkout. Nothing in the repo is written over, and the originals stay in Petal until you remove them.'),
+    actions,
+  );
+  go.focus();
+}
+
+async function moveTests(confirmed: boolean): Promise<void> {
+  const id = tabId();
+  if (!id) return;
+  const reply = await window.pastel.testing.moveTests({ tabId: id, root: picked(), confirmed });
+  if (isIpcError(reply) || 'note' in reply) { moving = null; message = isIpcError(reply) ? reply.error : reply.note; drawAll(); return; }
+  if ('files' in reply) { moving = reply; message = ''; drawAll(); return; }
+  moving = null;
+  message = `Copied ${reply.moved} test file${reply.moved === 1 ? '' : 's'} into the repo.${reply.skipped.length ? ` Left ${reply.skipped.length} already there.` : ''} The originals stay in Petal’s suite folder.`;
+  drawAll();
+}
+
 function startDraft(next: RepoSuite, note = ''): void {
   draft = { ...next, stages: next.stages.map((s) => ({ ...s })) };
   confirming = null;
@@ -341,8 +400,8 @@ function drawStrip(): void {
       draftEnded: drawn?.ended ?? false,
       askAgain: () => void askAgain(task),
       seed: data.seed && 'stages' in data.seed ? () => void seedSuite() : null,
-      edit: () => startDraft({ stages: [], keepGoing: false, autoRun: false }),
-      fromRuns: fromClaude.length ? () => startDraft({ stages: fromClaude.map(asSuiteStage), keepGoing: false, autoRun: false }, 'Check the commands, then save. Each one still asks before its first run.') : null,
+      edit: () => startDraft(emptySuite()),
+      fromRuns: fromClaude.length ? () => startDraft(emptySuite(fromClaude),'Check the commands, then save. Each one still asks before its first run.') : null,
       askEstimate: agentEstimateText(agentTokens(SUITE_SKILL_CHARS + draftRequest(task, shownPrd(), suiteDir()).length, DRAFT_TURNS)),
       scenariosReady: agents.awaiting().length > 0,
     }, data.seed && 'problem' in data.seed ? data.seed.problem : null, Boolean(taskRunning())));
@@ -411,12 +470,12 @@ function drawEditor(): void {
   reset.type = 'button';
   reset.disabled = !data?.proposed.length;
   reset.addEventListener('click', () => { d.stages = (data?.proposed ?? []).map(asSuiteStage); drawEditor(); });
-  const toggle = (label: string, key: 'keepGoing' | 'autoRun', hint: string) => {
+  const toggle = (label: string, key: 'keepGoing' | 'autoRun' | 'testsInRepo', hint: string) => {
     const wrap = el('label', 'tst-toggle');
     const box = el('input');
     box.type = 'checkbox';
-    box.checked = d[key];
-    box.addEventListener('change', () => { d[key] = box.checked; });
+    box.checked = d[key] === true;
+    box.addEventListener('change', () => { if (key === 'testsInRepo') d.testsInRepo = box.checked || undefined; else d[key] = box.checked; });
     wrap.append(box, el('span', null, label), el('span', 'tst-muted', hint));
     return wrap;
   };
@@ -436,8 +495,21 @@ function drawEditor(): void {
     rows, lineA,
     toggle('Keep going after a failure', 'keepGoing', 'Otherwise the suite stops at the first failed stage.'),
     toggle('Run this suite when Claude finishes a turn that changed files', 'autoRun', 'Off by default. Only commands you already confirmed and never opt-in stages, in a new visible tab, never while Claude is mid-turn.'),
+    toggle('Keep tests in the repo', 'testsInRepo', 'On for new suites. New tests go in the repo’s own test folder, so CI and teammates see them. Off keeps them in Petal’s suite folder. Committing them is up to you; Petal never commits.'),
+    moveRow(),
     lineB,
   );
+}
+
+// Move tests into the repo: never automatic; it lists the files first.
+function moveRow(): HTMLElement {
+  const row = el('div', 'tst-actions');
+  const move = el('button', 'tst-button', 'Move tests into the repo');
+  move.type = 'button';
+  move.title = 'Copies the tests from Petal’s suite folder into this checkout. Shows the files first.';
+  move.addEventListener('click', () => void moveTests(false));
+  row.append(move);
+  return row;
 }
 
 // A failed test or stage goes to this task's bug fix agent, or with "Ask in this session instead", to this tab's Claude.
@@ -445,7 +517,13 @@ function fix(stage: StageResult, test: TestCase | null, where: FixWhere): void {
   const prompt = buildFixPrompt({ stage: stage.name, command: stage.command, tests: test ? [test] : stage.tests, output: stage.output });
   void (where === 'session' ? askFix(prompt) : sendToFixer(sentBug(stage.name, test, prompt)));
 }
+const quarantinedKeys = (): ReadonlySet<string> => new Set(data?.trust.quarantined ?? []);
+const firstFailedText = (test: TestCase, from = repoRuns()): string => firstFailureText(firstFailure(from, test));
 const fixHandlers = {
+  openFile: (file: string, line: number | null) => void openTestFile(file, line),
+  rerun: (stage: StageResult, test: TestCase) => void rerunTest(stage, test, false),
+  firstFailed: (test: TestCase) => firstFailedText(test),
+  get quarantined() { return quarantinedKeys(); },
   fixTest: (stage: StageResult, test: TestCase, where: FixWhere) => fix(stage, test, where),
   fixStage: (stage: StageResult, where: FixWhere) => fix(stage, null, where),
   fixEstimate: (stage: StageResult): string | null => {
@@ -473,9 +551,24 @@ function drawResults(): void {
     const back = el('button', 'tst-link', 'Show latest');
     back.type = 'button';
     back.addEventListener('click', () => { selectedRun = null; drawAll(); });
-    top.append(back);
+    const exportRun = el('button', 'tst-link tst-export-run', 'Export run…');
+    exportRun.type = 'button';
+    exportRun.title = 'Saves this run as JUnit XML, with Petal JSON beside it.';
+    exportRun.disabled = runById(selectedRun)?.state === 'running';
+    const runId = selectedRun;
+    exportRun.addEventListener('click', () => void exportSelected(runId));
+    top.append(back, exportRun);
   }
   results.append(top, stageResults(shown?.stage ?? null, shown?.run ?? null, fixHandlers));
+}
+
+async function exportSelected(runId: string): Promise<void> {
+  const id = tabId();
+  if (!id) return;
+  const reply = await window.pastel.testing.exportRun({ tabId: id, root: picked(), runId });
+  if (!isIpcError(reply) && 'canceled' in reply) return;
+  message = isIpcError(reply) ? reply.error : 'note' in reply ? reply.note : `Saved ${reply.files.map((f) => f.split('/').pop()).join(' and ')}.`;
+  drawNote();
 }
 
 // A session from the picker: its repo stands in for the tab's, then its task's suite shows; main makes the task when it has none.
@@ -535,7 +628,7 @@ function drawHealth(): void {
   const p = suite();
   if (!data?.project || !p) return;
   const health = suiteHealth({ runs: repoRuns(), changed: data.changed });
-  healthBox.append(el('h3', 'tst-section-title', 'Suite health'), healthPanel(health, p.stages, { addCore: (command) => void addCoreStage(command) }, draft !== null));
+  healthBox.append(el('h3', 'tst-section-title', 'Suite health'), healthPanel(health, p.stages, { addCore: (command) => void addCoreStage(command), quarantine: (key, on, reason, days) => void quarantine(key, on, reason, days) }, draft !== null, data.trust.quarantine));
 }
 
 function drawSide(): void {
@@ -550,6 +643,11 @@ function drawSide(): void {
   if (runs.length) {
     historyBox.append(trend(runs, stages.map((s) => s.id), stages.map((s) => s.name)), historyList(historyDays(runs), selectedRun, expanded, {
       extra: historyExtras(),
+      showChanges: (run) => void showChanges(run),
+      firstFailed: (run) => {
+        const failing = run.stages.flatMap((s) => s.tests).find((t) => t.status === 'failed');
+        return failing ? firstFailedText(failing, runs.slice(runs.indexOf(run))) : '';
+      },
       choose: (id) => {
         selectedRun = selectedRun === id ? null : id;
         selectedStage = runById(id)?.stages.find((s) => s.status === 'failed')?.stageId ?? runById(id)?.stages[0]?.stageId ?? null;
@@ -615,7 +713,11 @@ function drawLoop(): void {
     status, progress, openBugs: shownCriteria ? openBugs(shownCriteria) : null, why,
     canStart: Boolean(stages.length && shownTask()) && !isActive(status) && draft === null,
     stopping,
-    note: loopNote,
+    note: loopHeadNote(loopNote, (['tester', 'fixer'] as const).map((role) => {
+      const view = record?.[role] ?? null;
+      const lane = agents.laneNote(role);
+      return { name: agentName(names, role), state: view?.state ?? null, problem: lane.startsWith('Couldn’t') ? lane : view?.note ?? null };
+    })),
   });
   // A live loop refreshes faster than the general poll.
   const wantTick = isOpen() && isActive(status);
@@ -771,6 +873,60 @@ const dismissRestored = (): Promise<boolean> => suiteCall((request) => window.pa
 const resolveLock = (path: string, keep: boolean): Promise<boolean> =>
   suiteCall((request) => window.pastel.testing.resolveLock({ ...request, path, keep }), keep ? 'Kept your change. It is the locked copy now.' : 'Put the locked copy back.');
 
+// file:line or a trace, opened in her default app through main.
+async function openTestFile(file: string, line: number | null): Promise<void> {
+  const id = tabId();
+  if (!id) return;
+  const reply = await window.pastel.testing.openFile({ tabId: id, root: picked(), file, line });
+  if (isIpcError(reply) || 'note' in reply) { message = isIpcError(reply) ? reply.error : reply.note; drawNote(); }
+}
+
+async function rerunTest(stage: StageResult, test: TestCase, confirmed: boolean): Promise<void> {
+  const id = tabId();
+  if (!id || !stage.stageId) return;
+  const reply = await window.pastel.testing.rerunTest({ tabId: id, root: picked(), taskId: taskId(), stageId: stage.stageId, test: { name: test.name, file: test.file, line: test.line, source: test.source }, confirmed });
+  await started(reply, () => rerunTest(stage, test, true));
+}
+
+async function quarantine(key: string, on: boolean, reason?: string, days?: number): Promise<void> {
+  const id = tabId();
+  if (!id) return;
+  const reply = await window.pastel.testing.quarantine({ tabId: id, root: picked(), key, on, reason, days });
+  message = isIpcError(reply) ? reply.error : 'note' in reply ? reply.note : on ? 'Quarantined. Its failures still show but no longer fail the stage.' : 'Let back in. Its failures fail the stage again.';
+  await load();
+}
+
+// confirmed: the flaky and quarantined tests she ticked; a refusal that lists them opens the checklist.
+async function signOff(confirmed: string[] = []): Promise<void> {
+  const id = tabId();
+  if (!id) return;
+  const reply = await window.pastel.testing.signOff({ tabId: id, root: picked(), taskId: taskId(), confirmed });
+  const ask = !isIpcError(reply) && 'note' in reply && reply.confirm?.length ? reply.confirm : null;
+  signChecklist.replaceChildren(...(ask ? [signOffChecklist(ask, (keys) => void signOff(keys), () => { signChecklist.hidden = true; signChecklist.replaceChildren(); signButton.focus(); })] : []));
+  signChecklist.hidden = !ask;
+  message = isIpcError(reply) ? reply.error : 'note' in reply ? reply.note : `Signed off ${reply.signOff.sha.slice(0, 7)}.`;
+  await load();
+  signChecklist.querySelector<HTMLElement>('.tst-signoff-tick')?.focus();
+}
+
+// A run's changed test files in the diff viewer, above the results.
+async function showChanges(run: SuiteRun): Promise<void> {
+  const id = tabId();
+  if (!id) return;
+  const reply = await window.pastel.testing.runDiff({ tabId: id, root: picked(), runId: run.id });
+  diffBox.replaceChildren();
+  if (isIpcError(reply) || 'note' in reply) { message = isIpcError(reply) ? reply.error : reply.note; diffBox.hidden = true; drawNote(); return; }
+  const close = el('button', 'tst-link', 'Close');
+  close.type = 'button';
+  close.addEventListener('click', () => { diffBox.hidden = true; diffBox.replaceChildren(); historyBox.querySelector<HTMLElement>(`[data-changes="${run.id}"]`)?.focus(); });
+  const top = el('div', 'tst-results-top');
+  top.append(el('h3', 'tst-section-title', `Test changes · ${run.testChanges?.flags.join(' · ') || `${reply.files.length} file${reply.files.length === 1 ? '' : 's'}`}`), close);
+  diffBox.append(top);
+  for (const file of reply.files) diffBox.append(el('h4', 'tst-sub tst-diff-file', file.file), diffView(file.before ?? '', file.after ?? '', file.file));
+  diffBox.hidden = false;
+  close.focus();
+}
+
 const seedSuite = (): Promise<boolean> => suiteCall((request) => window.pastel.testing.seedSuite(request), 'Suite started from the project’s commands. Each one still asks before its first run.');
 
 // Her tick on a manual case, written into the criteria file; the panel shows it on the next refresh.
@@ -802,7 +958,7 @@ async function refresh(): Promise<void> {
   const root = picked();
   const result = await window.pastel.testing.history(id, root);
   if (isIpcError(result) || !data || picked() !== root) return; // a session picked or let go meanwhile: this answer is another repo's
-  data = { ...data, runs: result.runs, running: result.running, sessionTab: result.sessionTab ?? data.sessionTab, seed: result.seed, suite: result.suite, lock: result.lock, agentNames: result.agentNames, tasks: result.tasks, prds: result.prds, sessionTaskId: result.sessionTaskId };
+  data = { ...data, runs: result.runs, running: result.running, sessionTab: result.sessionTab ?? data.sessionTab, seed: result.seed, suite: result.suite, lock: result.lock, agentNames: result.agentNames, tasks: result.tasks, prds: result.prds, sessionTaskId: result.sessionTaskId, trust: result.trust };
   followSessionTask();
   criteria = result.criteria;
   distillation = result.distillation;
@@ -819,9 +975,11 @@ export async function open(): Promise<void> {
   selectedRun = null;
   selectedStage = null;
   confirming = null;
+  moving = null;
   draft = null;
   message = '';
   loopNote = '';
+  diffBox.hidden = true;
   data = null;
   criteria = null;
   distillation = [];
@@ -847,8 +1005,9 @@ export function setFolderAllowed(allowed: boolean): void {
   if (isOpen()) void load();
 }
 
-editButton.addEventListener('click', () => { if (data?.project) startDraft(suite() ?? { stages: [], keepGoing: false, autoRun: false }); });
+editButton.addEventListener('click', () => { if (data?.project) startDraft(suite() ?? emptySuite()); });
 runButton.addEventListener('click', () => void run(null, false));
+signButton.addEventListener('click', () => void signOff());
 
 window.pastel.testing.onRunUpdate(({ run: updated }) => {
   if (!isOpen() || !data) return;

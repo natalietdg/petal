@@ -1,5 +1,6 @@
 // The Waiting inbox: each open session's open Decide and running Doing line, newest first, read by the Confirmed parser.
 import { confirmedItems, type ConfirmedPill } from './confirmed';
+import { onScreen, type Need } from './needs-you';
 import type { Reply, WaitingPrompt } from './types';
 
 export interface WaitingSource {
@@ -44,3 +45,12 @@ export const waitingCount = (items: readonly WaitingItem[]): number => items.fil
 
 // Board's "Waiting on you" lane: only the open asks; running Doing lines already show on each card.
 export const laneItems = (items: readonly WaitingItem[]): WaitingItem[] => items.filter((item) => item.pill === 'Waiting on you');
+
+// The reply box's waiting strip: the lane's first item outside the tab she is reading, and how many more wait.
+// A question ending the reply she is reading leads instead: she is about to answer in this very box.
+export function stripPick(lane: readonly Need[], activeTabId: string | null): { need: Need; more: number } | null {
+  const askedHere = lane.find((need) => need.kind === 'asked' && onScreen(need, activeTabId));
+  const elsewhere = lane.filter((need) => !onScreen(need, activeTabId));
+  const [need, ...rest] = askedHere ? [askedHere, ...elsewhere] : elsewhere;
+  return need ? { need, more: rest.length } : null;
+}

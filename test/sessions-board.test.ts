@@ -1,10 +1,11 @@
 // The Sessions board's card model: headline, digest, status, sort and filter.
 import { describe, expect, it } from 'vitest';
 import {
-  EMPTY_DIGEST, HOME_GROUP, boardSections, boardStatus, digestReplies, filterCards, groupByRepo, lastUpdate, replyHeadline, repoGroupOf, sortCards, toCard,
+  EMPTY_DIGEST, HOME_GROUP, boardSections, boardStatus, digestReplies, filterCards, groupByRepo, lastUpdate, mergeLive, replyHeadline, repoGroupOf, sessionTally, sortCards, toCard,
   type BoardCard, type BoardSource,
 } from '../src/shared/sessions-board';
 import type { Conclusion } from '../src/shared/conclusion';
+import { sessionsPillText } from '../src/shared/ipc';
 
 const T0 = Date.parse('2026-10-13T09:00:00.000Z');
 const iso = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
@@ -181,5 +182,29 @@ describe('groupByRepo and boardSections', () => {
   it('leaves out the lane and the headless group when they are empty', () => {
     expect(boardSections({ cards: [], waiting: false, headless: false })).toEqual([]);
     expect(boardSections({ cards: [], waiting: true, headless: true }).map((s) => s.kind)).toEqual(['waiting', 'headless']);
+  });
+});
+
+describe('mergeLive and sessionTally: the one count the pill and the Board share', () => {
+  const tab = { sessionId: 'tab', busy: false };
+  it('counts a live tab main has not listed yet, so the pill never says no sessions beside a waiting tab', () => {
+    const merged = mergeLive([tab], []);
+    expect(sessionTally(merged, (id) => id === 'tab')).toEqual({ total: 1, waiting: 1, busy: 0 });
+  });
+  it('lists a session once, with the tab’s busy winning, like Board cards', () => {
+    const merged = mergeLive([{ sessionId: 'a', busy: true }], [{ sessionId: 'a', busy: false }, { sessionId: 'b', busy: false }]);
+    expect(merged).toEqual([{ sessionId: 'a', busy: true }, { sessionId: 'b', busy: false }]);
+    expect(sessionTally(merged, () => false)).toEqual({ total: 2, waiting: 0, busy: 1 });
+  });
+  it('waiting beats busy, matching the Board’s Waiting and Working filters', () => {
+    const merged = mergeLive([], [{ sessionId: 'a', busy: true }, { sessionId: 'b', busy: true }]);
+    expect(sessionTally(merged, (id) => id === 'a')).toEqual({ total: 2, waiting: 1, busy: 1 });
+  });
+  it('says busy for a busy tab whose session main still reads as idle (the busy capture)', () => {
+    const counts = sessionTally(mergeLive([{ sessionId: 'snapshot-fixture', busy: true }], [{ sessionId: 'snapshot-fixture', busy: false }]), () => false);
+    expect(sessionsPillText(counts)).toBe('1 busy');
+  });
+  it('leaves out outside sessions she stopped following', () => {
+    expect(mergeLive([], [{ sessionId: 'out', busy: false }, { sessionId: 'b', busy: false }], new Set(['out']))).toEqual([{ sessionId: 'b', busy: false }]);
   });
 });

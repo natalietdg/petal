@@ -1,6 +1,6 @@
 // Add to Library: the session header's button that reads the shown tab's session now and adds its domain knowledge.
 // Main looks the tab up and runs it through the Library's queue; the result shows under the header row, then fades.
-// Under it, a muted line says what a run would cost, or what this tab's last run used.
+// Its hover says what a run would cost, or what this tab's last run used.
 import * as library from './library';
 import { byId, el, isIpcError } from './dom';
 import { addButtonState, addCostText, addResultText } from '../shared/library';
@@ -12,7 +12,6 @@ const ESTIMATE_STALE_MS = 60_000; // the log grows as she talks; recount at most
 
 const button = byId<HTMLButtonElement>('library-add-session');
 const status = byId('library-add-status');
-const cost = byId('library-add-cost');
 
 let tabId: string | null = null;
 let sessionId: string | null = null;
@@ -23,17 +22,16 @@ let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 const estimates = new Map<string, { estimate: TokenEstimate | null; at: number }>(); // tab -> its last count, from main
 const lastRuns = new Map<string, LastLibraryRun>(); // tab -> its last add, for the muted line
 const counting = new Set<string>(); // tabs with a count in flight
+let costLine = ''; // what a run would cost, or what the last one used
 
 function paint(): void {
   const next = addButtonState({ sessionId, folderAllowed, busy: busyTab !== null && busyTab === tabId });
   button.hidden = next.hidden;
   button.disabled = next.disabled;
-  button.title = next.title;
   button.setAttribute('aria-label', next.disabled && !next.hidden ? `Add to Library, off: ${next.title}` : 'Add to Library');
   if (statusTab !== tabId) status.hidden = true;
-  const text = tabId && !next.disabled ? addCostText(estimates.get(tabId)?.estimate ?? null, lastRuns.get(tabId) ?? null) : '';
-  cost.textContent = text;
-  cost.hidden = !text || !status.hidden; // the status line speaks for itself while it shows
+  costLine = tabId && !next.disabled ? addCostText(estimates.get(tabId)?.estimate ?? null, lastRuns.get(tabId) ?? null) : '';
+  button.title = costLine ? `${next.title}\n${costLine}` : next.title; // the token count waits in the hover, off the reply page
 }
 
 function showStatus(text: string, { fade }: { fade: boolean }): void {
@@ -110,6 +108,6 @@ export function setFolderAllowed(allowed: boolean): void {
 }
 
 export const state = () => ({
-  hidden: button.hidden, disabled: button.disabled, title: button.title, status: status.hidden ? '' : status.textContent ?? '',
-  cost: cost.hidden ? '' : cost.textContent ?? '',
+  hidden: button.hidden, disabled: button.disabled, status: status.hidden ? '' : status.textContent ?? '',
+  title: button.title.split('\n')[0] ?? '', cost: costLine,
 });

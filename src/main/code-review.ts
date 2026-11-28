@@ -10,6 +10,7 @@ import { repoRoot } from './repo-label';
 import { subagentsByTurn } from './code-review-subagents';
 import { checkAnswers, redactSecrets, type ExplainResult, type ExplainTarget, type ReviewSource, type SessionSummary, type TurnReview } from '../shared/code-review';
 import type { CodeTurn } from './code-changes';
+import { filesOf } from './reply-files';
 
 export interface ReviewSession {
   sessionId: string;
@@ -30,7 +31,7 @@ export async function sessionSummary(session: ReviewSession): Promise<SessionSum
   const agents = session.subagent ? new Map() : await subagentsByTurn(session, turns);
   return {
     sessionId: session.sessionId,
-    turns: turns.map((t) => ({ turnId: t.turnId, replyId: t.replyId, historyIndex: t.historyIndex, at: t.at, functions: t.cards.length, agents: agents.get(t.turnId) ?? [] })),
+    turns: turns.map((t) => ({ turnId: t.turnId, replyId: t.replyId, historyIndex: t.historyIndex, at: t.at, functions: t.cards.length, agents: agents.get(t.turnId) ?? [], files: filesOf(t) })),
   };
 }
 

@@ -26,7 +26,7 @@ function digestOf(file: string): ReplyDigest {
   if (cached && cached.size === stat.size && cached.mtime === stat.mtimeMs) return cached.digest;
   const collector = new ReplyCollector(DIGEST_REPLIES);
   for (const entry of readTail(file, TAIL_BYTES).entries) collector.add(entry);
-  const digest = digestReplies(collector.newestFirst());
+  const digest = digestReplies(collector.newestFirst(), collector.waiting());
   digestCache.set(file, { size: stat.size, mtime: stat.mtimeMs, digest });
   return digest;
 }

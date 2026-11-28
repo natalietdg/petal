@@ -1,12 +1,14 @@
 // Session tabs: each tab owns one xterm and one pty in main; only the active one is shown.
 // An agent tab is a Testing agent's terminal: no tab-bar entry, shown only where Testing mounts it.
 import * as terminal from './terminal';
-import { cycleTarget, neighbourOf, stripOrder } from './tab-order';
+import { cycleTarget, neighbourOf, nthTab, stripOrder } from './tab-order';
 import { toXterm } from './theme';
 import * as pendingEcho from './pending-echo';
 import { byId, el, focusTerminal, query } from './dom';
 import { setSessionName } from './session-name';
-import { NO_SESSION_LABEL } from '../shared/session-label';
+import { askTabLabel, NO_SESSION_LABEL, shortTabLabel } from '../shared/session-label';
+import { lastAskOf } from '../shared/your-move';
+import { contextNoticeDue, contextPercentText } from '../shared/session-spend';
 import type { Terminal } from '@xterm/xterm';
 import type { TabId, TabReaderUpdate, Theme } from '../shared/types';
 
@@ -14,7 +16,7 @@ export interface Tab {
   id: TabId;
   host: HTMLDivElement;
   term: Terminal;
-  renderer: terminal.RendererKind;
+  readonly renderer: terminal.RendererKind; // live: 'webgl' only while shown
   refit: () => void;
   element: HTMLDivElement;
   update: TabReaderUpdate | null;
@@ -52,7 +54,10 @@ function tabElement(id: TabId): HTMLDivElement {
   close.type = 'button';
   close.title = 'Close tab (⌘W)';
   close.addEventListener('click', (event) => { event.stopPropagation(); requestClose(id); });
-  element.append(el('span', 'tab-dot'), el('span', 'tab-label', NO_SESSION_LABEL), close);
+  const short = el('span', 'tab-label-short');
+  short.append(el('span', 'tab-short-words', NO_SESSION_LABEL), el('span', 'tab-short-repo'));
+  const context = el('span', 'tab-context'); // how full its context is, e.g. "62%"; empty until Petal has counted it
+  element.append(el('span', 'tab-dot'), el('span', 'tab-label', NO_SESSION_LABEL), short, context, close);
   element.addEventListener('click', () => activate(id));
   return element;
 }
@@ -72,8 +77,9 @@ export function create({ background = false, startClaude = false, id = `t${nextN
   if (!theme) throw new Error('tabs.init() must run before the first tab');
   const host = el('div', 'term-host');
   stage.append(host);
-  const { term, renderer, refit } = terminal.create(host, theme, id);
-  const tab: Tab = { id, host, term, renderer, refit, element: tabElement(id), update: null, pending: [] };
+  const view = terminal.create(host, theme, id);
+  const { term, refit } = view;
+  const tab: Tab = { id, host, term, get renderer() { return view.renderer; }, refit, element: tabElement(id), update: null, pending: [] };
   if (agent) agents.add(id);
   else strip.insertBefore(tab.element, newTabButton);
   tabs.set(id, tab);
@@ -113,6 +119,11 @@ export function cycle(delta: number): void {
   if (next) activate(next);
 }
 
+export function goTo(index: number): void {
+  const target = nthTab(ids(), index);
+  if (target && target !== activeId) activate(target);
+}
+
 // Main kills the pty; its exit comes back as tab:closed, which calls remove().
 export const requestClose = (id: TabId | undefined): void => { if (id && tabs.has(id)) window.pastel.closeShell(id); };
 
@@ -127,11 +138,16 @@ export function remove(id: TabId): void {
   tab.host.remove();
   tab.element.remove();
   tabs.delete(id);
+  for (const listener of [...removedListeners]) listener(id);
   if (wasAgent) agentTabsChanged();
   if (id !== activeId) return;
   activeId = null;
   if (neighbour) activate(neighbour);
 }
+
+const removedListeners = new Set<(id: TabId) => void>();
+// Called with a tab's id once it is gone, so per-tab state elsewhere can drop it.
+export function onRemoved(listener: (id: TabId) => void): void { removedListeners.add(listener); }
 
 export const isAgent = (id: TabId): boolean => agents.has(id);
 
@@ -218,10 +234,21 @@ export function setUpdate(id: TabId, update: TabReaderUpdate): void {
   showLabel(tab, update.label);
 }
 
-// The session's shared name on the tab; the whole tab hovers with the full title.
+// The session's shared name on the tab. A narrow tab shows the first meaningful words of her last ask instead (tabs.css);
+// the hover has the full title, the repo and that ask.
 function showLabel(tab: Tab, label: string): void {
   setSessionName(query(tab.element, '.tab-label'), label);
-  tab.element.title = label;
+  const session = Boolean(tab.update?.sessionId);
+  const ask = session ? lastAskOf(tab.update) : '';
+  const repo = session ? shortTabLabel(tab.update?.repo, label).repo : '';
+  query(tab.element, '.tab-short-words').textContent = session ? askTabLabel(ask, label) : label;
+  query(tab.element, '.tab-short-repo').textContent = '';
+  const spend = session ? tab.update?.spend : null;
+  const percent = contextPercentText(spend);
+  const context = query(tab.element, '.tab-context');
+  context.textContent = percent ?? '';
+  context.classList.toggle('is-high', Boolean(spend && contextNoticeDue(spend)));
+  tab.element.title = [label, repo, ask ? `You asked: ${ask}` : '', percent ? `Context ${percent} full` : ''].filter(Boolean).join('\n');
 }
 
 // A title that landed after the last reader update (the organizer named it, Claude Code titled it).

@@ -1,10 +1,12 @@
 // All the app itself knows about snapshot runs (PASTEL_SNAPSHOT=1). The harness lives in src/dev/ and is
 // loaded only in those runs; these are the seams it drives: a scratch userData, a fixture session, and counters.
+import type { RunCommit } from '../shared/testing';
 import os from 'node:os';
 import path from 'node:path';
 import type { SessionFile } from './claude-session';
 import type { SessionRecord } from './history';
 import type { FolderChoice } from '../shared/claude-folder';
+import type { AwaySession, PickUpSession } from '../shared/ipc';
 
 export const isSnapshotRun = (): boolean => process.env.PASTEL_SNAPSHOT === '1';
 // The one run that starts as a brand-new install: no folder answer, the pet guide up. Every other run predates the guide.
@@ -78,6 +80,9 @@ export const panelFixture: { sessions: SessionFile[] | null; subagentsRoot: stri
 // `choice` seeds a fresh snapshot userData, so every other check runs with reading on.
 export const folderFixture: { home: string | null; choice: FolderChoice } = { home: null, choice: 'allowed' };
 
+// The launch and away cards' sessions in snapshot runs; null lists none, so both cards stay out of every other capture.
+export const launchCardsFixture: { away: AwaySession[] | null; pickUp: PickUpSession[] | null } = { away: null, pickUp: null };
+
 // Claude Code installed or not, for Get started and Add Session's auto-start; null asks this Mac.
 export const claudeFixture: { installed: boolean | null } = { installed: null };
 
@@ -114,8 +119,13 @@ export const testingFixture: {
   notices: { title: string; body: string; tabId: string | null; focused: boolean }[]; // loop notifications, recorded instead of shown
   opened: string[]; // criteria files Edit scenarios would have opened in her editor
   resumes: { sessionId: string; command: string }[]; // an agent resumed in an agent terminal: the line it would have typed
-} = { project: null, claudeDir: null, runs: [], loopStarts: [], changed: null, agentIds: [], notices: [], opened: [], resumes: [] };
+  commit: RunCommit | null; // the commit runs record, instead of asking git
+} = { project: null, claudeDir: null, runs: [], loopStarts: [], changed: null, agentIds: [], notices: [], opened: [], resumes: [], commit: null };
 
 // The reader's PRs tab in snapshot runs: the harness's stubs for ismainsafe (given the repo folder) and the
 // deploy-order reviewer (given its prompt). null refuses the run. Never a real claude.
 export const prsFixture: { mainSafe: ((dir: string) => Promise<string>) | null; deployOrder: ((prompt: string) => Promise<string>) | null } = { mainSafe: null, deployOrder: null };
+
+// Personas › Re-check in snapshot runs: the harness's stub (given the prompt, returning the CLI's stdout), the folder
+// searched for the newest captures, and the build stamp. null refuses the run. Never a real claude, never git.
+export const personaFixture: { recheck: ((prompt: string) => Promise<string>) | null; capturesRoot: string | null; build: string } = { recheck: null, capturesRoot: null, build: 'snapshot' };

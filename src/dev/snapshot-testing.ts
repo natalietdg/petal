@@ -15,6 +15,7 @@ import { extraTabFixtures, fakeHomeDir, fixtureFile, historyFixture, panelFixtur
 import { READING_CHOICES } from '../main/menu';
 import * as store from '../main/testing-store';
 import { writeSuite } from '../main/repo-suite-store';
+import { setLock } from '../main/test-lock';
 import { sessions } from '../main/tabs';
 import { agentView, findAgent } from '../main/test-agents';
 import vitestOutput from '../../test/fixtures/testing/vitest-output.txt?raw';
@@ -136,8 +137,9 @@ export function appendClaudeRun(transcript: string, cwd: string, bare = ''): voi
     line({ type: 'assistant', uuid: `tst-a${n}`, message: { role: 'assistant', content: [{ type: 'tool_use', id: `toolu_tst_${n}`, name: 'Bash', input: { command } }] } }, minutesAgo);
     line({ type: 'user', uuid: `tst-u${n}`, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_tst_${n}`, is_error: failed, content: failed ? `Exit code 1\n${output}` : output }] } }, minutesAgo, seconds);
   };
-  prompt('set up the settings screen with a theme picker', 26 * 60);
-  bash('npx vitest run', VITEST_PASS(5), 26 * 60, 9);
+  const yesterdayNoon = Math.round((Date.now() - new Date().setHours(-12, 0, 0, 0)) / 60000); // "Yesterday" at any hour, past midnight too
+  prompt('set up the settings screen with a theme picker', yesterdayNoon);
+  bash('npx vitest run', VITEST_PASS(5), yesterdayNoon, 9);
   if (bare) {
     prompt('make the notes list sort by date', 60);
     bash(`cd ${bare} && npx jest`, JEST_PASS, 60, 12);
@@ -163,7 +165,7 @@ const PROBE = `(() => {
   const worst = texts.map((t) => [ratio(t), t.className || t.tagName, t.textContent.slice(0, 30)]).sort((a, b) => a[0] - b[0])[0] ?? [99];
   const chips = [...view.querySelectorAll('.tst-stage-item')].map((li) => [li.querySelector('.tst-stage-name')?.textContent, [...li.classList].find((c) => c.startsWith('is-'))?.slice(3)]);
   const history = [...view.querySelectorAll('.tst-day, .tst-runs > li > .tst-run, .tst-other')].map((n) => n.textContent);
-  const groups = [...view.querySelectorAll('.tst-group')].map((g) => [g.querySelector('.tst-group-file')?.textContent, g.open, g.classList.contains('is-failed')]);
+  const groups = [...view.querySelectorAll('.tst-group')].map((g) => [g.querySelector('.tst-group-file')?.title, g.open, g.classList.contains('is-failed')]);
   return {
     state: PastelTerm.testing.state(),
     chips,
@@ -239,6 +241,27 @@ export async function testingCheck(kit: Kit, win: BrowserWindow): Promise<void> 
     check(claude && (claude.chips as string[][]).some(([n, s]) => n === 'Unit' && s === 'failed'), `Claude's failing vitest run lands on Unit: ${JSON.stringify(claude?.chips)}`);
     check(claude && /by Claude/.test(claude.sumbar as string), `its results say by Claude: ${String(claude?.sumbar).slice(0, 80)}`);
 
+    // A stage that passed with no per-test results (Claude's typecheck): it says so in words, no 0 · 0 · 0 pills.
+    const pickStage = (name: string) => js(`[...document.querySelectorAll('#testing .tst-stage')].find((b) => b.querySelector('.tst-stage-name')?.textContent === ${JSON.stringify(name)})?.click()`);
+    await pickStage('Typecheck');
+    const bareStage = await settle((p) => /Passed \(no per-test results\)/.test(String(p.sumbar)), 4000);
+    const zeroPills = await js("document.querySelectorAll('#testing .tst-sumbar .tst-count').length");
+    check(bareStage && zeroPills === 0, `a passed stage with no per-test results says so, no pills: ${String(bareStage?.sumbar).slice(0, 80)} (${zeroPills} pills)`);
+    for (const width of [800, 1280]) {
+      resizeOffscreen(win, width, 900);
+      await wait(300);
+      for (const theme of ['paleSky', 'nightPastel']) {
+        applyTheme(theme, { persist: false });
+        await wait(250);
+        await js("document.querySelector('#testing .tst-sumbar')?.scrollIntoView({ block: 'center' })");
+        await capture(`testing-no-per-test-${theme === 'paleSky' ? 'light' : 'dark'}-${width}`);
+      }
+    }
+    applyTheme('paleSky', { persist: false });
+    resizeOffscreen(win, 1280, 900);
+    await pickStage('Unit');
+    await settle((p) => /by Claude/.test(String(p.sumbar)), 4000);
+
     // History rows say what ran, why, what changed and how long; repeats collapse; the jest call with no output folds.
     const rows = (await settle((p) => p.history.length >= 6))?.history ?? [];
     const rowOf = (re: RegExp) => rows.find((r) => re.test(r)) ?? '';
@@ -250,7 +273,7 @@ export async function testingCheck(kit: Kit, win: BrowserWindow): Promise<void> 
     check(rows.some((r) => /^1 other command, no test results$/.test(r)), `the jest call with no results folds: ${JSON.stringify(rows.filter((r) => /other/.test(r)))}`);
     check(!rows.some((r) => /Claude’s run/.test(r)) && !rows.some((r) => /notes-app|npx jest(?! --listTests)/.test(r)), 'no row is titled "Claude’s run"; notes-app’s runs stay out of acme');
     const chart = await probe();
-    check(JSON.stringify(chart?.chartLabels) === JSON.stringify(['Pass rate · last 6 runs', 'Stage time · seconds per stage, last 6 runs']) && (chart?.timedParts as number) >= 6, `the chart is labelled and has times: ${JSON.stringify(chart?.chartLabels)} ${chart?.timedParts} timed`);
+    check(JSON.stringify(chart?.chartLabels) === JSON.stringify(['Pass rate per run, 0 to 100% · last 6 runs', 'Stage time · seconds per stage, last 6 runs']) && (chart?.timedParts as number) >= 6, `the chart is labelled and has times: ${JSON.stringify(chart?.chartLabels)} ${chart?.timedParts} timed`);
     await click('#testing .tst-repeats');
     check(await settle((p) => (p.runs as string[]).length > (chart?.runs as string[]).length, 3000), 'a collapsed row opens to its repeats');
     await js("document.querySelector('#testing .tst-history')?.scrollIntoView({ block: 'start' })");
@@ -419,6 +442,7 @@ export async function testingCheck(kit: Kit, win: BrowserWindow): Promise<void> 
       await click(`#testing .tst-pick[data-session="${PICK_NOTES}"]`);
       const held = await settle((p) => p.state.project === 'notes-app' && JSON.stringify(p.state.target) === JSON.stringify({ kind: 'task', id: 't-notes-sort' }));
       check(held && held.state.task === 'Sort by date' && JSON.stringify(held.state.stages) === JSON.stringify(['Unit']), `a session with a task opens on it, with the repo's suite: ${JSON.stringify(held?.state.target)} ${JSON.stringify(held?.state.stages)}`);
+      setLock(bare, false, claudeDir); // she turned the lock off, so a session may remove the suite (with it on, the stages go back)
       fs.rmSync(petalFileOf(bare, 'suite.json'), { force: true }); // another session removed the repo's suite
       await settle((p) => p.state.stages.length === 0);
       await js("(() => { const s = document.querySelector('#testing .tst-task-select'); s.value = 'task:t-notes'; s.dispatchEvent(new Event('change')); })()");

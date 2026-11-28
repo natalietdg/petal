@@ -4,6 +4,7 @@ import { byId, query } from './dom';
 import { sessionTitle } from '../shared/session-label';
 import type { HistoryList } from '../shared/ipc';
 import type { HistoryListKind } from '../shared/favorites';
+import type { WhereFilter } from './history-where';
 
 export type Session = HistoryList['sessions'][number];
 export type PreviewMode = 'replies' | 'flow';
@@ -17,6 +18,7 @@ export const state = {
   listKind: 'all' as HistoryListKind,
   showHeadless: false, // `claude -p` runs: hidden until she asks, then nested under their parent
   folderAllowed: true, // off: main lists nothing, so the list says why and offers Allow
+  where: { repo: '', branch: '' } as WhereFilter, // '' is any
 };
 
 export const hooks = {
@@ -35,7 +37,11 @@ view.innerHTML = `
       <button type="button" data-list="all" aria-selected="true">All</button>
       <button type="button" data-list="favorites" aria-selected="false">Favorites</button>
     </div>
-    <input id="history-search" class="history-search" type="search" placeholder="Search titles, notes and conversations" aria-label="Search sessions">
+    <input id="history-search" class="history-search" type="search" placeholder="Search sessions" title="Searches titles, notes and conversations" aria-label="Search sessions">
+    <div class="history-filters">
+      <select id="history-repo" class="history-filter" aria-label="Filter by repo"><option value="">All repos</option></select>
+      <select id="history-branch" class="history-filter" aria-label="Filter by branch"><option value="">All branches</option></select>
+    </div>
     <div class="history-toolbar">
       <div id="history-sort" class="view-toggle history-sort" role="tablist" aria-label="Sort sessions">
         <button type="button" data-sort="recent" aria-selected="true">Recent</button>
@@ -61,6 +67,8 @@ export const openNote = query(view, '#history-open-note');
 export const sortToggle = query(view, '#history-sort');
 export const listTabs = query(view, '#history-tabs');
 export const headlessToggle = query<HTMLButtonElement>(view, '#history-headless');
+export const repoFilter = query<HTMLSelectElement>(view, '#history-repo');
+export const branchFilter = query<HTMLSelectElement>(view, '#history-branch');
 export const railTitle = query(view, '.history-rail-title');
 
 // Main's pinned name (session-title.ts), so History, the tabs and the Sessions panel call a session the same thing.

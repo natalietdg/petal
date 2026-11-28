@@ -5,7 +5,10 @@ interface LimitView {
   maxOpen: number;
 }
 
-export const limitText = (total: number, maxOpen: number): string => `${total} open, your limit is ${maxOpen}`;
+// Petal's own cap on open sessions, worded so it never reads as a Claude plan usage limit.
+export const limitText = (total: number, maxOpen: number): string => `${total} open, Petal’s cap is ${maxOpen} at once`;
+export const LIMIT_SETTING_HINT = 'Change the cap in Customize › Organizer.';
+export const pillLimitText = (maxOpen: number): string => `cap ${maxOpen}`;
 export const overLimit = ({ counts, maxOpen }: LimitView): boolean => counts.total > maxOpen;
 
 // The limit note when one more session would pass her limit, else null. An unreadable count never blocks her.

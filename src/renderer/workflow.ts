@@ -108,12 +108,16 @@ function renderToday(data: TodayData): HTMLElement[] {
   const untidied = data.counts.unlabeled ? ` ${data.counts.unlabeled} not tidied yet.` : '';
   const nodes: HTMLElement[] = [summary(lead + untidied)];
 
-  const chips = el('div', 'wf-chips');
-  for (const status of ['in progress', 'blocked', 'done'] as const) {
-    chips.append(el('span', statusClass(status), `${status} · ${data.counts[status]}`));
+  // These are History's tidy labels, not live state: shown only once something is tidied, zeros left out.
+  const labelled = (['in progress', 'blocked', 'done'] as const).filter((s) => data.counts[s]);
+  if (labelled.length) {
+    const chips = el('div', 'wf-chips');
+    chips.setAttribute('aria-label', 'Tidied as');
+    chips.title = 'Labels from History’s Tidy now, not whether a session is running';
+    for (const status of labelled) chips.append(el('span', statusClass(status), `${status} · ${data.counts[status]}`));
+    if (data.counts.unlabeled) chips.append(el('span', 'wf-status wf-status-unlabeled', `untidied · ${data.counts.unlabeled}`));
+    nodes.push(chips);
   }
-  chips.append(el('span', 'wf-status wf-status-unlabeled', `untidied · ${data.counts.unlabeled}`));
-  nodes.push(chips);
 
   const grid = el('div', 'wf-grid');
   const main = el('div', 'wf-main');

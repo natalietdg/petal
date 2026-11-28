@@ -15,7 +15,7 @@ vi.mock('../src/main/history', () => ({ listSessions: () => stub.sessions }));
 vi.mock('../src/main/claude-cli', () => ({
   claudePath: async () => stub.claude,
   cleanEnv: () => ({}),
-  runClaude: (input: string, opts: { model?: string }) => stub.runClaude(input, opts),
+  runClaude: (input: string, opts: { model?: string; feature: string }) => stub.runClaude(input, opts),
 }));
 
 type Organizer = typeof import('../src/main/session-organizer');
@@ -43,6 +43,8 @@ function session(sessionId: string, file: string, extra: Partial<ListedSession> 
     messagesExact: true,
     shortCwd: '/work/petal',
     live: false,
+    repo: null,
+    branch: null,
     ...extra,
   };
 }
@@ -91,7 +93,7 @@ describe('session-organizer prompt contract', () => {
     config.save({ organizer: { model: 'opus' } });
     await organizer.runNow();
     expect(stub.runClaude).toHaveBeenCalledTimes(1);
-    expect(stub.runClaude.mock.calls[0][1]).toEqual({ model: 'opus' });
+    expect(stub.runClaude.mock.calls[0][1]).toEqual({ model: 'opus', feature: 'Session names' });
   });
 
   it('saves the parsed label to organizer.json and the tags to tags.json', async () => {
@@ -156,13 +158,15 @@ describe('session-organizer passes', () => {
     expect(stub.runClaude).toHaveBeenCalledTimes(1);
   });
 
-  it('a session that changed since its label is due again and retitled', async () => {
+  it('labels a session once: after it grows it is not due again and keeps its first title', async () => {
     await organizer.runNow();
+    const first = organizer.load().s1.title;
     fs.appendFileSync(fixture, `${JSON.stringify(userEntry('one more thing'))}\n`);
     stub.sessions = [session('s1', fixture)];
     stub.reply = '{"title":"New title","project":"Petal","status":"done","tags":[]}';
-    expect((await organizer.runNow()).titled).toBe(1);
-    expect(organizer.load().s1.title).toBe('New title');
+    expect((await organizer.runNow()).due).toBe(0);
+    expect(organizer.load().s1.title).toBe(first);
+    expect(stub.runClaude).toHaveBeenCalledTimes(1);
   });
 
   it('a pinned session is grouped once, keeps its name, and is never retitled after it grows', async () => {

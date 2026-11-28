@@ -35,7 +35,7 @@ const iso = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).t
 // Card lines the page shows, read through the DOM only.
 const CARD_EXTRAS = `[...document.querySelectorAll('#board .board-card')].map((c) => ({
   id: c.dataset.sessionId, task: c.querySelector('.board-task .board-text')?.textContent ?? null, taskClass: c.querySelector('.board-task')?.className ?? null,
-  clash: c.querySelector('.board-clash')?.textContent ?? null,
+  clash: c.closest('.board-item').querySelector('.board-clash')?.textContent ?? null, // under the card's button, beside Pick one
 }))`;
 // The feed as main keeps it (the Board shows it as one "Since you last looked" line, not a list).
 const ACTIVITY = `window.pastel.activity.list().then((events) => events.map((e) => ({ id: e.id, kind: e.kind, text: e.text, who: [e.sessionName, e.toSessionName ? 'to ' + e.toSessionName : null, e.repo, e.branch].filter(Boolean).join(' · '), at: e.at })))`;
@@ -178,9 +178,16 @@ export async function clashesCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, 'o
     await capture('board-task-line');
 
     // 3 Clash: the two shop sessions both edited src/cart.ts; the api session's src/cart.ts is another repo.
-    const chips = await waitFor(async () => { const [l, d, a] = [await extras(LOGIN), await extras(DOCS), await extras(API)]; return l?.clash && d?.clash ? { l: l.clash, d: d.clash, a: a?.clash ?? null } : null; }, 8000);
-    check(chips?.l === 'Clash · src/cart.ts' && chips.d === 'Clash · src/cart.ts' && chips.a === null, `clash chips on both shop cards, none on api: ${JSON.stringify(chips)}`);
+    const chips = await waitFor(async () => { const [l, d, a] = [await extras(LOGIN), await extras(DOCS), await extras(API)]; return d?.clash ? { l: l?.clash ?? null, d: d.clash, a: a?.clash ?? null } : null; }, 8000);
+    check(chips?.d === 'Clash · src/cart.ts' && chips.l === null && chips.a === null, `one clash chip, on the card that edited the file last (docs), none on login or api: ${JSON.stringify(chips)}`);
     await capture('clash-board');
+    // Pick one: the chooser names both sessions; each opens its session.
+    const pickOf = `document.querySelector('#board .board-card[data-session-id="${DOCS.id}"]').closest('.board-item')`;
+    await js(`${pickOf}.querySelector('.board-clash-pick').click()`);
+    const chooser = await waitFor(async () => js(`(() => { const c = ${pickOf}.querySelector('.board-clash-choose'); return c ? [...c.querySelectorAll('.board-clash-open')].map((b) => ({ name: b.textContent, enabled: !b.disabled })) : null; })()`), 4000);
+    check(chooser && chooser.length === 2 && chooser.every((b: { enabled: boolean }) => b.enabled), `Pick one offers both sessions: ${JSON.stringify(chooser)}`);
+    await capture('clash-pick-one');
+    await js(`${pickOf}.querySelector('.board-clash-choose .session-no').click()`);
     await js('PastelTerm.sessionsBoard.close()');
     await js(`PastelTerm.tabs.activate(${JSON.stringify(loginTab)})`);
     const notice = await waitFor(() => js("(() => { const n = document.getElementById('reader-clash'); return n && !n.hidden ? { text: n.querySelector('.clash-text').textContent, button: n.querySelector('.clash-headsup')?.textContent ?? null, under: n.previousElementSibling?.id } : null; })()"), 5000);

@@ -22,5 +22,8 @@ export function railTitle(headline: string | null, opening: string): string {
   return first ? clip(first) : 'Reply';
 }
 
+// A reply with no headline that no prompt of hers started (another session's note, read and answered) is not worth a line.
+export const inRail = (headline: string | null, askedByHer: boolean): boolean => askedByHer || Boolean(squash(headline ?? ''));
+
 export const showsRail = (entries: number, gutterPx: number, book: boolean): boolean =>
   !book && entries >= RAIL_MIN_REPLIES && gutterPx >= RAIL_MIN_GUTTER_PX;

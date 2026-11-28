@@ -15,8 +15,12 @@ export const FOLLOW_BANNER = 'Following, read-only. This session runs outside Pe
 export const FOLLOW_ENDED_BANNER = 'Following, read-only. This session has ended.';
 export const STOP_FOLLOWING = 'Stop following';
 export const ENDED_TODAY = 'Ended today';
-// Board's Close still quits it (#529), so the question says where it runs and what is lost.
+// An outside card's own action is Petal-side only; quitting the process is a second, explicit step.
+export const OUTSIDE_STOP_CONFIRM = 'Stop following it in Petal? It keeps running where it is.';
+export const OUTSIDE_QUIT_INSTEAD = 'Quit it instead…';
+// The second step still quits it (#529), so the question says where it runs and what is lost.
 export const OUTSIDE_CLOSE_CONFIRM = 'Quit this Claude? It runs outside Petal, and the app or terminal where it runs will lose it.';
+export const hiddenNote = (count: number): string => `${count} not followed`;
 export const NO_SESSIONS = 'No Claude sessions are running. Sessions you start anywhere on this Mac show up here.';
 export const RECENT_HOURS = 12;
 

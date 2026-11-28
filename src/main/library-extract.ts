@@ -226,7 +226,7 @@ const sessionChanged = (sessionId: string): void => { for (const listener of ses
 async function extractor(): Promise<Extractor | null> {
   if (isSnapshotRun()) return libraryFixture.extract;
   if (!(await claudePath())) return null;
-  return (prompt) => runClaude(prompt, { model: backgroundModel(configStore.load()) });
+  return (prompt) => runClaude(prompt, { model: backgroundModel(configStore.load()), feature: 'Library' });
 }
 
 // What one run asks for: the Library when it is on or she clicked, lessons when Learn lessons is on.

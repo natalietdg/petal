@@ -176,6 +176,31 @@ describe('parsers on real runner output', () => {
     expect(text.tests.map((t) => [t.file, t.name])).toEqual([['tests/auth.spec.js', 'auth > tokens > rejects an expired token']]);
   });
 
+  it('each reporter’s failure says where it failed and keeps the expected/received block', () => {
+    const failed = (tests: TestCase[]) => tests.find((t) => t.status === 'failed');
+    expect(failed(parseJestJson(fixture('vitest-report.json'), '/Users/demo/acme', 'vitest').tests)).toMatchObject({ file: 'src/auth.test.js', line: 13 });
+    const jest = failed(parseReport('jest-json', fixture('jest-report.json'), '/Users/demo/acme', 'jest').tests);
+    expect(jest).toMatchObject({ file: 'src/auth.test.js', line: 11 });
+    expect(jest?.expected).toBe('Expected: > 1800000000\nReceived:   1700000000');
+    const pw = failed(parsePlaywrightJson(fixture('playwright-report.json'), '/Users/demo/acme').tests);
+    expect(pw).toMatchObject({ line: 13, attachments: [{ name: 'error-context', path: 'test-results/auth-auth-tokens-rejects-an-expired-token/error-context.md' }] });
+    expect(pw?.expected).toMatch(/^Expected: > 1800000000\nReceived: {3}1700000000/);
+    const py = failed(parseJUnit(fixture('pytest-junit.xml'), 'pytest').tests);
+    expect(py).toMatchObject({ file: 'tests.test_auth.TestAuth.TestTokens', source: 'tests/test_auth.py', line: 14 });
+    const junit = failed(parseJUnit('<testsuite name="s"><testcase name="adds" file="src/a.test.ts" line="7"><failure message="no">boom</failure></testcase></testsuite>', 'jest').tests);
+    expect(junit).toMatchObject({ file: 'src/a.test.ts', line: 7 });
+    expect(junit?.source).toBeUndefined();
+  });
+
+  it('playwright’s flaky tests count on their own, never as passed', () => {
+    const report = JSON.parse(fixture('playwright-report.json'));
+    report.suites[0].suites[0].suites[0].specs[0].tests[0].status = 'flaky';
+    const parsed = parsePlaywrightJson(JSON.stringify(report));
+    expect(parsed.counts).toEqual({ passed: 3, failed: 1, skipped: 1, flaky: 1 });
+    const text = parseText(fixture('playwright-output.txt').replace(/^ {2}4 passed/m, '  3 passed\n  1 flaky'), 'playwright');
+    expect(text.counts).toMatchObject({ passed: 3, flaky: 1 });
+  });
+
   it('pytest JUnit XML and text', () => {
     const report = parseJUnit(fixture('pytest-junit.xml'), 'pytest');
     expect(report.counts).toEqual({ passed: 4, failed: 1, skipped: 1 });

@@ -2,6 +2,7 @@
 // Open state and width are saved in Petal's config; 'auto' opens it for a session that already has notes.
 import { createNotesEditor, type NotesEditor } from './notes';
 import { byId, el, isIpcError } from './dom';
+import * as yourCalls from './your-calls';
 import type { Config } from '../main/config-store';
 
 type Prefs = Config['notesPanel'];
@@ -81,7 +82,7 @@ export function createPanel(aside: HTMLElement, host: HTMLElement, sharesSlot = 
       void editor?.flush(); // typing in the last notes is saved before they go
       hasNotes = false;
       editor = createNotesEditor(sessionId, { hint, onSaved, onLoaded: (text) => { hasNotes = text !== ''; apply(); } });
-      body.replaceChildren(editor.element);
+      body.replaceChildren(editor.element, yourCalls.section(sessionId));
       apply();
     },
     bindToggle: (button) => {
@@ -119,6 +120,12 @@ reader.bindToggle(byId<HTMLButtonElement>('notes-toggle'));
 const readerEl = byId('reader');
 // Minimised headers take the header out of layout: the panel starts at the reader instead.
 new ResizeObserver(() => { reader.aside.style.top = `${(readerHead.offsetParent ? readerHead : readerEl).offsetTop}px`; }).observe(readerEl);
+
+// The ReturnStrip's and Board card's "Your calls": the reader's panel open at that section.
+export function showCalls(): void {
+  setOpen(true);
+  reader.aside.querySelector<HTMLElement>('.your-calls')?.scrollIntoView({ block: 'start' });
+}
 
 // Reads the saved open state and width; runs once at startup.
 export async function loadPrefs(): Promise<void> {

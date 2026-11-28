@@ -174,6 +174,22 @@ describe('parseQuestionPicker on live 2.1.293 screens', () => {
     expect(parseQuestionPicker(screen('q293-review-unanswered'))).toMatchObject({ page: 'review', answers: [], complete: false });
   });
 
+  it('reads a long review whose tab bar scrolled off and whose questions sit behind a gutter (2.1.326)', () => {
+    const review = parseQuestionPicker(screen('q326-review-long'));
+    expect(review).toMatchObject({ page: 'review', tabs: [], complete: true });
+    expect(review?.page === 'review' && review.answers.map((a) => a.answer)).toEqual(['Follow system', 'Daily digest', 'Auto-save', 'Private by default']);
+    expect(review?.page === 'review' && review.answers[0]?.question).toMatch(/^Colour theme: .* bright or dim rooms\.$/);
+  });
+
+  it('reads a short pane review that drops the "Ready to submit" line (2.1.326, 80x24)', () => {
+    expect(parseQuestionPicker(screen('q326-review-short'))).toMatchObject({
+      page: 'review',
+      tabs: [{ header: 'Length', answered: true }, { header: 'Audit log', answered: true }],
+      answers: [{ answer: 'Short (Recommended)' }, { answer: 'Yes, keep it (Recommended)' }],
+      complete: true,
+    });
+  });
+
   it('still reads the 2.1.291 screens the same way', () => {
     expect(parseQuestionPicker(screen('question-single'))).toMatchObject({ page: 'question', header: 'Fruit choice', question: 'Which fruit would you prefer?' });
     expect(parseQuestionPicker(screen('question-two'))).toMatchObject({ page: 'question', tabs: [{ header: 'Fruit' }, { header: 'Color' }] });

@@ -91,7 +91,14 @@ const RESTORE_ICON = ICON('M6 15l6-6 6 6');
 export const isTerminalMinimised = (): boolean => app.classList.contains('reader-only');
 export const onTerminalMinimised = (listener: (minimised: boolean) => void): void => { minimiseListeners.add(listener); };
 
+// A saved change is one she made (button, ⌘R, the divider, a Show terminal link); Petal's own folds pass persist false.
+let chosen = false;
+export const terminalChosen = (): boolean => chosen;
+// Snapshot harness: earlier steps' clicks are not her choice.
+export function forgetChoice(): void { chosen = false; }
+
 export function setTerminalMinimised(minimised: boolean, persist = true): void {
+  if (persist) chosen = true;
   const changed = minimised !== isTerminalMinimised();
   app.classList.toggle('reader-only', minimised);
   minimiseButton.setAttribute('aria-expanded', String(!minimised));
@@ -171,7 +178,9 @@ void window.pastel.layout.getSplit().then((saved) => {
 // Reads the saved choice again; runs at startup.
 export async function restoreTerminalMinimised(): Promise<void> {
   const result = await window.pastel.config.get();
-  if (!isIpcError(result)) setTerminalMinimised(result.config.layout.terminalMinimised, false);
+  if (isIpcError(result)) return;
+  if (result.config.layout.terminalMinimised) chosen = true; // she left it folded last time
+  setTerminalMinimised(result.config.layout.terminalMinimised, false);
 }
 setTerminalMinimised(false, false);
 void restoreTerminalMinimised();

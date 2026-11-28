@@ -52,19 +52,66 @@ function appendArgs(command: string, args: string, viaNpm: boolean): string {
   return `${command.trimEnd()}${needsSeparator ? ' --' : ''} ${args}`;
 }
 
+// The reporters a config file names: string entries of `key: [...]` or `key: 'x'`, and the first item of each
+// ['name', {options}] pair. Options can't go on the command line, so only names are kept.
+export function reporterNames(text: string, key: 'reporters' | 'reporter'): string[] {
+  const m = new RegExp(String.raw`\b${key}\s*:\s*`).exec(text);
+  if (!m) return [];
+  const rest = text.slice(m.index + m[0].length);
+  const single = /^(["'`])([^"'`]+)\1/.exec(rest);
+  if (single) return [single[2]];
+  if (!rest.startsWith('[')) return [];
+  const names: string[] = [];
+  let depth = 0;
+  for (let i = 0; i < rest.length; i += 1) {
+    const c = rest[i];
+    if (c === '[') depth += 1;
+    else if (c === ']' && --depth === 0) break;
+    else if (c === '{') { // skip an options object
+      let inner = 1;
+      while (inner && ++i < rest.length) inner += rest[i] === '{' ? 1 : rest[i] === '}' ? -1 : 0;
+    } else if (/["'`]/.test(c)) {
+      const end = rest.indexOf(c, i + 1);
+      if (end < 0) break;
+      const before = rest.slice(0, i).trimEnd().at(-1);
+      if (depth === 1 || (depth === 2 && before === '[')) names.push(rest.slice(i + 1, end));
+      i = end;
+    }
+  }
+  return names;
+}
+
+const CONFIG_EXTS = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'];
+const argQuote = (arg: string): string => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg)); // plain names stay readable
+
+// The reporters the team's vitest or playwright config sets, so Petal's JSON reporter joins them instead of replacing them.
+export function configReporters(root: string, runner: string | null): string[] {
+  if (runner !== 'vitest' && runner !== 'playwright') return [];
+  const key = runner === 'vitest' ? 'reporters' : 'reporter';
+  for (const ext of CONFIG_EXTS) {
+    try { return reporterNames(fs.readFileSync(path.join(root, `${runner}.config.${ext}`), 'utf8'), key); } catch { /* try the next name */ }
+  }
+  return [];
+}
+
 // The command as typed, plus a reporter writing to <base>.json or <base>.xml; null report means parse the log.
-export function withReporter(command: string, scripts: Record<string, string>, base: string, log: string): StagePlan {
+// The team's own reporters stay: vitest and playwright get them back on the command line (reportersOf reads the
+// config); jest's --json writes the file beside its configured reporters.
+export function withReporter(command: string, scripts: Record<string, string>, base: string, log: string, reportersOf: (runner: string | null) => string[] = () => []): StagePlan {
   const { runner, viaNpm } = resolveRunner(command, scripts);
   if (HAS_REPORTER.test(command)) return { exec: command, runner, report: null };
   const json = `${base}.json`;
   const xml = `${base}.xml`;
+  const theirs = reportersOf(runner).filter((r) => r !== 'json');
   switch (runner) {
-    case 'vitest':
-      return { exec: appendArgs(command, `--reporter=default --reporter=json --outputFile.json=${shellQuote(json)}`, viaNpm), runner, report: { kind: 'vitest-json', file: json } };
+    case 'vitest': {
+      const own = (theirs.length ? theirs : ['default']).map((r) => `--reporter=${argQuote(r)}`).join(' ');
+      return { exec: appendArgs(command, `${own} --reporter=json --outputFile.json=${shellQuote(json)}`, viaNpm), runner, report: { kind: 'vitest-json', file: json } };
+    }
     case 'jest':
       return { exec: appendArgs(command, `--json --outputFile=${shellQuote(json)}`, viaNpm), runner, report: { kind: 'jest-json', file: json } };
     case 'playwright':
-      return { exec: `PLAYWRIGHT_JSON_OUTPUT_NAME=${shellQuote(json)} ${appendArgs(command, '--reporter=list,json', viaNpm)}`, runner, report: { kind: 'playwright-json', file: json } };
+      return { exec: `PLAYWRIGHT_JSON_OUTPUT_NAME=${shellQuote(json)} ${appendArgs(command, `--reporter=${argQuote([...new Set([...(theirs.length ? theirs : ['list']), 'json'])].join(','))}`, viaNpm)}`, runner, report: { kind: 'playwright-json', file: json } };
     case 'pytest':
       return { exec: appendArgs(command, `--junitxml=${shellQuote(xml)}`, viaNpm), runner, report: { kind: 'junit', file: xml } };
     case 'maestro':

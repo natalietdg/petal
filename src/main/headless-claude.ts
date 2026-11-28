@@ -3,6 +3,7 @@
 import { execFile, type ExecFileException } from 'node:child_process';
 import { claudePath, cleanEnv } from './claude-cli';
 import { recordCall } from './background-calls';
+import { recordBackgroundUsage } from './usage-background';
 
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 export const NO_SECRETS = ['Read(**/.env*)', 'Read(**/*credentials*)', 'Read(**/*secret*)', 'Read(**/*.pem)', 'Read(**/*.key)', 'Read(**/id_rsa*)'];
@@ -27,9 +28,10 @@ export interface HeadlessCall {
   system?: string; // appended to Claude Code's own system prompt
   timeoutMs: number;
   label: string; // "The reviewer": starts the error message when it runs too long
+  feature: string; // "Deploy order": names the call on the Board's per-feature usage
 }
 
-export const headlessArgs = (call: Omit<HeadlessCall, 'prompt' | 'cwd' | 'timeoutMs' | 'label'>): string[] => [
+export const headlessArgs = (call: Omit<HeadlessCall, 'prompt' | 'cwd' | 'timeoutMs' | 'label' | 'feature'>): string[] => [
   '-p', '--model', call.model, '--output-format', 'json', '--no-session-persistence',
   '--tools', call.tools.join(','), '--permission-mode', 'plan', '--strict-mcp-config',
   ...(call.addDirs?.length ? ['--add-dir', ...call.addDirs] : []),
@@ -58,7 +60,8 @@ function plainError(error: ExecFileException, call: HeadlessCall): Error {
   return new Error('Claude Code stopped before answering.');
 }
 
-export async function runHeadless(call: HeadlessCall): Promise<string> {
+// The CLI's raw JSON envelope, for a caller that also wants the call's usage numbers.
+export async function runHeadlessStdout(call: HeadlessCall): Promise<string> {
   const claude = await claudePath();
   if (!claude) throw new Error('Claude Code isn’t installed, so nothing was checked.');
   recordCall(); // counted with Petal's other background calls
@@ -67,5 +70,8 @@ export async function runHeadless(call: HeadlessCall): Promise<string> {
       (error, out) => (error ? reject(plainError(error, call)) : resolve(out)));
     child.stdin?.end(call.prompt);
   });
-  return resultText(stdout);
+  recordBackgroundUsage(stdout, call.feature); // for the Board's usage line
+  return stdout;
 }
+
+export const runHeadless = async (call: HeadlessCall): Promise<string> => resultText(await runHeadlessStdout(call));

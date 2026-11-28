@@ -1,6 +1,6 @@
 // The "/" menu's filter, trigger and insert rules.
 import { describe, expect, it } from 'vitest';
-import { BUILTINS, applySlash, exactMatchIndex, filterSlash, slashInsert, slashQuery, type SlashItem } from '../src/shared/slash';
+import { BUILTINS, applySlash, exactMatchIndex, filterSlash, slashInsert, slashQuery, typedInFull, type SlashItem } from '../src/shared/slash';
 
 const it_ = (kind: SlashItem['kind'], name: string, description = ''): SlashItem =>
   ({ kind, name, description, source: 'user', insert: slashInsert(kind, name) });
@@ -80,5 +80,24 @@ describe('exactMatchIndex', () => {
   it('is -1 with no exact name or an empty query', () => {
     expect(exactMatchIndex(ITEMS, 'tri')).toBe(-1);
     expect(exactMatchIndex(ITEMS, '')).toBe(-1);
+  });
+});
+
+describe('typedInFull', () => {
+  const compact = BUILTINS.find((b) => b.name === 'compact') as SlashItem;
+
+  it('is true when the box already holds the whole command, so Enter sends it', () => {
+    expect(typedInFull(compact, 'compact')).toBe(true);
+    expect(typedInFull(it_('command', 'frontend:component'), 'frontend:component')).toBe(true);
+  });
+
+  it('is false for a partial, differently cased or empty query, so Enter fills the pick in', () => {
+    expect(typedInFull(compact, 'comp')).toBe(false);
+    expect(typedInFull(compact, 'Compact')).toBe(false);
+    expect(typedInFull(compact, '')).toBe(false);
+  });
+
+  it('is false for an agent, whose pick becomes an @agent- mention', () => {
+    expect(typedInFull(it_('agent', 'reviewer'), 'reviewer')).toBe(false);
   });
 });

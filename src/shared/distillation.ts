@@ -251,3 +251,9 @@ export function statusWord(status: ThreadStatus): string {
   if (status.kind === 'carried') return `carried${status.round ? ` to round ${status.round}` : ''}`;
   return `${status.kind}${status.round ? ` in round ${status.round}` : ''}`;
 }
+
+const askKey = (text: string): string => text.replace(/\s+/g, ' ').replace(/[\s?.!:]+$/, '').trim().toLowerCase();
+
+// An open thread that repeats what the "Claude needs you" card already asks: the reader hides its Check card.
+export const repeatsHandoff = (threadQuestion: string, handoff: Pick<Handoff, 'question' | 'asks'>): boolean =>
+  [handoff.question, ...handoff.asks].some((ask) => askKey(ask) !== '' && askKey(ask) === askKey(threadQuestion));

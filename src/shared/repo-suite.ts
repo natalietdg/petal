@@ -16,6 +16,7 @@ export interface RepoSuite {
   stages: SuiteStage[];
   keepGoing: boolean; // run later stages after a failed one
   autoRun: boolean; // run after a Claude turn that changed files
+  testsInRepo?: boolean; // tests live in the repo's own test folder; on for new suites, absent (off) on older ones
 }
 
 export const PETAL_DIR = '.petal';
@@ -66,7 +67,7 @@ export function parseSuite(raw: unknown): SuiteParse {
       ...(item.optIn === true ? { optIn: true } : {}), ...(note ? { note } : {}),
     });
   }
-  return { suite: { stages, keepGoing: body.keepGoing === true, autoRun: body.autoRun === true } };
+  return { suite: { stages, keepGoing: body.keepGoing === true, autoRun: body.autoRun === true, ...(body.testsInRepo === true ? { testsInRepo: true } : {}) } };
 }
 
 export function parseSuiteText(text: string): SuiteParse {
@@ -81,7 +82,7 @@ const stageJson = ({ name, command, level, optIn, note }: SuiteStage) => ({ name
 
 // The file as Petal writes it, so Claude sees and edits the same shape.
 export const suiteText = (suite: RepoSuite): string =>
-  `${JSON.stringify({ stages: suite.stages.map(stageJson), keepGoing: suite.keepGoing, autoRun: suite.autoRun }, null, 2)}\n`;
+  `${JSON.stringify({ stages: suite.stages.map(stageJson), keepGoing: suite.keepGoing, autoRun: suite.autoRun, ...(suite.testsInRepo ? { testsInRepo: true } : {}) }, null, 2)}\n`;
 
 export const sameSuite = (a: RepoSuite | null, b: RepoSuite | null): boolean => (a && b ? suiteText(a) === suiteText(b) : a === b);
 
@@ -131,7 +132,8 @@ export function checkSuite(raw: unknown): { ok: true; suite: RepoSuite | null } 
 
 export const asSuiteStage = (stage: StageConfig): SuiteStage => ({ level: 'regression', ...stage });
 
-export const emptySuite = (stages: StageConfig[] = []): RepoSuite => ({ stages: stages.map(asSuiteStage), keepGoing: false, autoRun: false });
+// A new suite keeps its tests in the repo; a file without the key (every older suite) stays in the suite folder.
+export const emptySuite = (stages: StageConfig[] = []): RepoSuite => ({ stages: stages.map(asSuiteStage), keepGoing: false, autoRun: false, testsInRepo: true });
 
 // Stages from b join a by name; a's stage wins, and the list stops at the cap.
 export function mergeSuites(a: RepoSuite | null, b: RepoSuite): RepoSuite {
@@ -140,7 +142,8 @@ export function mergeSuites(a: RepoSuite | null, b: RepoSuite): RepoSuite {
     if (stages.length >= MAX_SUITE_STAGES) break;
     if (!stages.some((s) => s.name === stage.name)) stages.push({ ...stage, id: slugId(stage.name, stages.map((s) => s.id)) });
   }
-  return { stages, keepGoing: a ? a.keepGoing : b.keepGoing, autoRun: a ? a.autoRun : b.autoRun };
+  const testsInRepo = a ? a.testsInRepo : b.testsInRepo;
+  return { stages, keepGoing: a ? a.keepGoing : b.keepGoing, autoRun: a ? a.autoRun : b.autoRun, ...(testsInRepo ? { testsInRepo } : {}) };
 }
 
 // Her filter: levels picked (none picked shows every level) and the opt-in stages she turned on.

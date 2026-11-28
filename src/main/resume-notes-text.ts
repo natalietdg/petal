@@ -4,6 +4,7 @@ import { parseStatus, STATUS_KEYS, STATUS_TITLES } from '../shared/status-lines'
 import { replyHeadline } from '../shared/sessions-board';
 import { confirmedItems } from '../shared/confirmed';
 import { NEW_SESSION } from '../shared/session-label';
+import { trimStart } from '../shared/one-line';
 
 export const PROMPT_CHARS = 600;
 export const REPLY_TAIL_CHARS = 800;
@@ -52,14 +53,7 @@ export function noteFileName(title: string, sessionId: string): string {
   return `${safeTitle}-${safeId}.md`;
 }
 
-// The first `max` characters, cut at a space when one is near, with an ellipsis.
-export function trimStart(text: string, max: number): string {
-  const clean = text.trim();
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
-  const space = cut.lastIndexOf(' ');
-  return `${(space > max * 0.8 ? cut.slice(0, space) : cut).trimEnd()}…`;
-}
+export { trimStart };
 
 // The last `max` characters, starting at a line or space when one is near, with an ellipsis.
 export function trimEnd(text: string, max: number): string {
@@ -186,6 +180,67 @@ export function readNote(note: string): { title: string; sessionId: string; runn
   if (!sessionId) return null;
   return { title: /^# (.+)$/m.exec(note)?.[1]?.trim() || NEW_SESSION, sessionId, running: /^- State: Running/m.test(note) };
 }
+
+// ── While you were away: the same facts, read live from an open tab ──
+
+export const AWAY_ASK_CHARS = 200;
+export const AWAY_LINE_CHARS = 160;
+
+export type AwayState = 'needs-you' | 'finished' | 'working' | 'idle';
+
+export interface AwayEntry {
+  title: string;
+  sessionId: string;
+  state: AwayState;
+  lastAsk: string;
+  finished: string | null; // the reply that landed while she was away: its headline
+  doing: string | null; // the Board's Doing line from the newest reply
+  next: string | null; // the Board's Next line from the newest reply
+  needs: string | null; // a question on screen or an open Decide
+}
+
+// One open tab after she was away since `since` (ms); null for a shell or a session with nothing said yet.
+export function awayEntry(session: ResumeSession & { waitingOnYou: boolean }, since: number): AwayEntry | null {
+  if (!session.sessionId || session.agent || (!session.lastPrompt.trim() && !session.lastReply.trim())) return null;
+  const status = parseStatus(session.lastReply);
+  const decide = openDecide(session.lastReply, session.waiting);
+  const needs = session.waitingOnYou ? 'Claude is waiting on an answer in this tab.' : decide ? trimStart(decide, AWAY_LINE_CHARS) : null;
+  const landedAt = session.lastActive ? Date.parse(session.lastActive) : NaN;
+  const landed = !session.running && Boolean(session.lastReply.trim()) && !session.waiting.length && landedAt >= since;
+  const finished = landed ? trimStart(replyHeadline(session.lastReply) || 'Claude replied.', AWAY_LINE_CHARS) : null;
+  const state: AwayState = needs ? 'needs-you' : finished ? 'finished' : session.running ? 'working' : 'idle';
+  return {
+    title: session.title,
+    sessionId: session.sessionId,
+    state,
+    lastAsk: session.lastPrompt.trim() ? trimStart(session.lastPrompt, AWAY_ASK_CHARS) : 'No prompts yet.',
+    finished,
+    doing: status.doing ? trimStart(status.doing, AWAY_LINE_CHARS) : null,
+    next: status.next ? trimStart(status.next, AWAY_LINE_CHARS) : null,
+    needs,
+  };
+}
+
+const AWAY_ORDER: Record<AwayState, number> = { 'needs-you': 0, finished: 1, working: 2, idle: 3 };
+
+// What to restart first: needs her, then finished, then still working, then idle; tab order within each.
+export const awayOrder = <T extends { state: AwayState }>(entries: readonly T[]): T[] =>
+  entries.map((entry, index) => ({ entry, index }))
+    .sort((a, b) => AWAY_ORDER[a.entry.state] - AWAY_ORDER[b.entry.state] || a.index - b.index)
+    .map(({ entry }) => entry);
+
+// ── History's preview for sessions Petal closed ──
+
+// "2026-10-29_14-05" as local-time ms; NaN for anything else.
+export function stampMs(stamp: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})$/.exec(stamp);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).getTime() : NaN;
+}
+
+const NOTE_SLACK_MS = 2 * 60_000; // the stamp is to the minute and quit takes a moment
+
+// A quit's note still describes the session while its log has not grown since that quit.
+export const noteStillCurrent = (lastAt: number, stamp: string): boolean => lastAt <= stampMs(stamp) + NOTE_SLACK_MS;
 
 // sessions.json as read back from disk: well-formed rows only; anything else is an empty list.
 export function parseNotedSessions(raw: unknown): NotedSession[] {

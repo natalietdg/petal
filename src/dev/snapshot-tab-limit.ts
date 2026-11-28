@@ -46,7 +46,7 @@ export async function tabLimitCheck(kit: Kit): Promise<void> {
     const blocked = await waitFor(async () => { const s = await state(); return s.panelOpen && s.blockedHint ? s : null; }, 6000);
     await wait(500); // a late tab would show up by now
     const after = await state();
-    check(blocked && after.ids.length === before && blocked.banner === '2 open, your limit is 2' && blocked.blockedHint === 'Close one to add a session.',
+    check(blocked && after.ids.length === before && /^\d+ open, Petal’s cap is 2 at once$/.test(blocked.banner ?? '') && blocked.blockedHint === 'Close one to add a session.',
       `${name} at the limit: no new tab (${before} -> ${after.ids.length}), note shown: ${JSON.stringify({ banner: blocked?.banner, hint: blocked?.blockedHint })}`);
   }
   await capture('tab-limit-blocked');

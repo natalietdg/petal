@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buttonShown, libraryOn, mentionsOn, type DockFacts } from '../src/shared/dock-visibility';
 
-const facts = (over: Partial<DockFacts> = {}): DockFacts => ({ sessions: 1, libraryOn: false, hasSuite: null, ...over });
+const facts = (over: Partial<DockFacts> = {}): DockFacts => ({ sessions: 1, libraryOn: false, hasSuite: null, hasResearch: false, readerFirst: false, ...over });
 
 describe('buttonShown', () => {
   it('always shows Board, the hub, even with one session', () => {
@@ -14,16 +14,31 @@ describe('buttonShown', () => {
     expect(buttonShown('library-button', facts({ libraryOn: true }), false)).toBe(true);
   });
 
-  it('shows Testing once a suite is known, and falls back to 2+ sessions while unknown', () => {
+  it('shows Testing only once a suite is confirmed, however many sessions are open', () => {
     expect(buttonShown('testing-button', facts({ hasSuite: true }), false)).toBe(true);
     expect(buttonShown('testing-button', facts({ hasSuite: false, sessions: 3 }), false)).toBe(false);
     expect(buttonShown('testing-button', facts({ sessions: 1 }), false)).toBe(false);
-    expect(buttonShown('testing-button', facts({ sessions: 2 }), false)).toBe(true);
+    expect(buttonShown('testing-button', facts({ sessions: 2 }), false)).toBe(false);
   });
 
   it('keeps any button whose view is open', () => {
     expect(buttonShown('library-button', facts(), true)).toBe(true);
     expect(buttonShown('testing-button', facts({ hasSuite: false }), true)).toBe(true);
+  });
+
+  it('shows Research only once a persona exists, until Reader-first hides it', () => {
+    expect(buttonShown('research-button', facts(), false)).toBe(false);
+    expect(buttonShown('research-button', facts({ hasResearch: true }), false)).toBe(true);
+    expect(buttonShown('research-button', facts({ hasResearch: true, readerFirst: true }), false)).toBe(false);
+    expect(buttonShown('research-button', facts(), true)).toBe(true);
+  });
+
+  it('Reader-first hides Testing, Library and Research even when they qualify, keeps Board, and never hides an open view', () => {
+    const busy = facts({ readerFirst: true, libraryOn: true, hasSuite: true, sessions: 4 });
+    expect(buttonShown('testing-button', busy, false)).toBe(false);
+    expect(buttonShown('library-button', busy, false)).toBe(false);
+    expect(buttonShown('board-button', busy, false)).toBe(true);
+    expect(buttonShown('library-button', busy, true)).toBe(true);
   });
 });
 

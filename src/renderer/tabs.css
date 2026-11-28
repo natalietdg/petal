@@ -14,7 +14,7 @@
   flex: 0 1 220px;
   align-items: center;
   gap: 7px;
-  min-width: 90px;
+  min-width: 150px; /* readable words at 800 wide; past that the strip scrolls instead of crushing every label */
   padding: 5px 6px 5px 12px;
   border: 1px solid var(--rule);
   border-radius: 999px;
@@ -31,11 +31,45 @@
   color: var(--reader-fg);
 }
 
-.tab-label {
+.tab-label,
+.tab-label-short {
   flex: 1;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* A narrow tab shows the first meaningful words of her last ask instead of a title cut after a few letters; the hover
+   has the title, repo and ask. Its close button waits for hover, focus or the selected tab, so the words get the room (⌘W still closes). */
+.tab-label-short { display: none; }
+.tab-short-repo { font-weight: 500; opacity: 0.75; }
+.tab-short-repo:empty { display: none; }
+.tab { container-type: inline-size; }
+@container (max-width: 180px) {
+  .tab-label { display: none; }
+  .tab-label-short { display: block; }
+}
+@container (max-width: 180px) {
+  .tab-close { width: 0; overflow: hidden; }
+}
+.tab:is(:hover, :focus-within, [aria-selected="true"]) .tab-close { width: 20px; }
+
+/* Needs you (auto-collapse.ts): another tab with a question, approval or "Claude asked" waiting. The waiting accent as a
+   ringed dot in a 24px target, so it never reads as the busy dot; the tab itself opens it. */
+.tab-needs {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px 0;
+}
+.tab-needs::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--decide-ink);
+  box-shadow: 0 0 0 3px var(--decide-pill);
 }
 
 /* Busy dot: only shows while that tab's Claude is working. */
@@ -49,6 +83,11 @@
 }
 
 .tab.busy .tab-dot { visibility: visible; }
+
+/* How full the tab's context is ("62%"): small and muted, the watch colour from 60% when a /compact is due. */
+.tab-context { flex: none; font: 600 11px/1 var(--ui-font); color: var(--muted); font-variant-numeric: tabular-nums; }
+.tab-context:empty { display: none; }
+.tab-context.is-high { padding: 2px 5px; border-radius: 999px; background: var(--watch-pill); color: var(--watch-ink); }
 
 .tab-close,
 .tab-new {

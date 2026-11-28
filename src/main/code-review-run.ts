@@ -3,6 +3,7 @@
 import { execFile, type ChildProcess, type ExecFileException } from 'node:child_process';
 import { claudePath, cleanEnv } from './claude-cli';
 import { recordCall } from './background-calls';
+import { recordBackgroundUsage } from './usage-background';
 import { codeReviewFixture, isSnapshotRun } from './snapshot-mode';
 
 const TIMEOUT_MS = 5 * 60_000;
@@ -77,7 +78,7 @@ export async function runReviewer(prompt: string, cwd: string): Promise<string> 
       running = null;
       if (canceled) reject(new ReviewCanceled());
       else if (error) reject(plainError(error));
-      else resolve(stdout);
+      else { recordBackgroundUsage(stdout, 'Code review'); resolve(stdout); } // for the Board's usage line
     });
     running = child;
     child.stdin?.end(prompt);

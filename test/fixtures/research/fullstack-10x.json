@@ -1,0 +1,119 @@
+{
+  "persona": "Full-stack 10x dev",
+  "slug": "fullstack-10x",
+  "who": "A TypeScript, React and Node developer who lives in vitest --watch and runs CI daily.",
+  "summary": "They want Petal's Testing tab to earn a place next to vitest --watch and CI, by showing exactly what broke and where. A green that hides a shrinking suite or a flaky run is worse than no green at all.",
+  "findings": {
+    "lookingFor": [],
+    "frictions": [
+      {
+        "text": "Testing doesn't replace vitest --watch plus CI.",
+        "sources": []
+      },
+      {
+        "text": "Failures have no file:line, no commit, and a trimmed diff.",
+        "sources": []
+      },
+      {
+        "text": "Tests live outside the repo.",
+        "sources": []
+      }
+    ],
+    "expectations": [],
+    "intuitive": [
+      {
+        "text": "The Testing history and health panels are useful.",
+        "sources": []
+      }
+    ],
+    "notIntuitive": [],
+    "smart": [],
+    "notSmart": [
+      {
+        "text": "Playwright flaky is counted as passed.",
+        "sources": []
+      },
+      {
+        "text": "0 tests showed Passed.",
+        "sources": []
+      }
+    ],
+    "improvements": [
+      {
+        "text": "A shrinking suite is never green.",
+        "sources": []
+      },
+      {
+        "text": "file:line and the diff first.",
+        "sources": []
+      },
+      {
+        "text": "Store the SHA per run.",
+        "sources": []
+      },
+      {
+        "text": "Tests in the repo (opt-in).",
+        "sources": []
+      },
+      {
+        "text": "Keep Playwright flaky and traces.",
+        "sources": []
+      }
+    ]
+  },
+  "sources": [],
+  "scenarios": [
+    {
+      "id": "fullstack-10x-01",
+      "title": "Zero tests showed Passed",
+      "situation": "A run that collected 0 tests came back green in the Testing tab.",
+      "job": "When the suite shrinks, I want Petal to say so, so I never trust an empty green.",
+      "feature": "Testing",
+      "works": "History and health panels show runs over time.",
+      "lacks": "0 tests showed Passed; a shrinking suite can read green.",
+      "fix": "A shrinking suite is never green.",
+      "severity": "high",
+      "sources": [],
+      "test": null
+    },
+    {
+      "id": "fullstack-10x-02",
+      "title": "Where did it fail?",
+      "situation": "A failure shows in Testing but she has to rerun vitest to find the line.",
+      "job": "When a test fails, I want file:line and the diff first, so I can fix it without rerunning.",
+      "feature": "Testing",
+      "works": "Failures are listed per run.",
+      "lacks": "Failures have no file:line, no commit, and a trimmed diff.",
+      "fix": "file:line and the diff first; store the SHA per run.",
+      "severity": "high",
+      "sources": [],
+      "test": null
+    },
+    {
+      "id": "fullstack-10x-03",
+      "title": "Flaky counted as passed",
+      "situation": "A Playwright test passed on retry and Petal counted it as a plain pass.",
+      "job": "When a test is flaky, I want it marked with its trace, so I can fix it before CI does.",
+      "feature": "Testing",
+      "works": "Runs record pass and fail.",
+      "lacks": "Playwright flaky is counted as passed and traces are not kept.",
+      "fix": "Keep Playwright flaky and traces.",
+      "severity": "medium",
+      "sources": [],
+      "test": null
+    },
+    {
+      "id": "fullstack-10x-04",
+      "title": "Tests outside the repo",
+      "situation": "Her teammates can't see or review the suite Petal runs.",
+      "job": "When I add tests, I want them in the repo, so CI and teammates run the same ones.",
+      "feature": "Testing",
+      "works": "Testing runs a suite for the repo.",
+      "lacks": "Tests live outside the repo.",
+      "fix": "Tests in the repo, opt-in.",
+      "severity": "medium",
+      "sources": [],
+      "test": null
+    }
+  ]
+}

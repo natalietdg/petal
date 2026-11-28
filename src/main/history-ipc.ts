@@ -13,7 +13,7 @@ import { handle, send } from './ipc';
 import { buildResumeCommand } from './resume-command';
 import { listedName } from './session-title';
 import { claudeLaunch } from './claude-launch';
-import { historyFixture, isSnapshotRun } from './snapshot-mode';
+import { historyFixture, isSnapshotRun, launchCardsFixture } from './snapshot-mode';
 import { guardsShell, harnessLine } from './snapshot-shell';
 import { pageOfTurns, turnsFor } from './history-turns';
 import { TranscriptIndex } from './history-search';
@@ -21,6 +21,8 @@ import { registerTagsIpc } from './tags-ipc';
 import { registerFlowIpc } from './flow-ipc';
 import { registerHandoffIpc } from './handoff-ipc';
 import * as subsessionLinks from './subsession-links';
+import { notesBySession } from './resume-notes-ipc';
+import { noteStillCurrent } from './resume-notes-text';
 import type { ActiveSession, OpenTab, TabSessions } from './tab-session';
 import type { Theme } from '../shared/types';
 
@@ -41,12 +43,17 @@ export function registerHistoryIpc({ sessions, activeSession, openTab, currentTh
   const transcripts = new TranscriptIndex();
   const listedNow = () => history.listSessions(new Set(loadConfig().history.favorites));
 
-  handle('history:list', () => {
+  handle('history:list', async () => {
+    const quitNotes = await notesBySession();
     const labels = organizer.load();
     const tags = tagsStore.load();
     const notes = notesStore.searchable();
     const listed = listedNow();
     const links = subsessionLinks.load();
+    const resumeNoteFor = (s: history.ListedSession) => {
+      const note = s.live ? undefined : quitNotes.get(s.sessionId);
+      return note && noteStillCurrent(s.lastAt, note.stamp) ? { when: note.when, stopped: note.stopped } : null;
+    };
     void conclusions.refreshAll(listed, announceConclusions); // logs that grew are read in the background
     void transcripts.refresh(listed.map((s) => s.file)); // so her first search finds the index warm
     return {
@@ -59,6 +66,7 @@ export function registerHistoryIpc({ sessions, activeSession, openTab, currentTh
         notes: notes[s.sessionId] ?? '',
         conclusion: conclusions.stored(s.sessionId),
         parentId: s.headless ? subsessionLinks.parentOf(links, s.sessionId) : null,
+        resumeNote: resumeNoteFor(s),
       })),
       tags: tags.tags, // { [name]: { color } }, for the filter bar and suggestions
       organizing: organizer.isRunning(),
@@ -66,6 +74,15 @@ export function registerHistoryIpc({ sessions, activeSession, openTab, currentTh
   });
 
   handle('history:past-summary', () => history.pastSessionsSummary());
+
+  // Snapshot runs list only the harness's fixture (none unless set), so the launch card stays out of every other capture.
+  handle('history:pick-up', () => {
+    if (isSnapshotRun()) return launchCardsFixture.pickUp ?? [];
+    const labels = organizer.load();
+    return history.pickUpSessions(listedNow()).map((s) => ({
+      sessionId: s.sessionId, name: listedName(s, labels), cwd: s.cwd, repo: s.repo, branch: s.branch, lastAt: s.lastAt,
+    }));
+  });
 
   handle('history:search', async (_event, { query }) => {
     const sessionByFile = new Map(listedNow().map((s) => [s.file, s.sessionId]));

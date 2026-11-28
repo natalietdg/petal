@@ -137,6 +137,25 @@ export async function slashMenuCheck(kit: Kit, win: BrowserWindow): Promise<void
     const text = sent && 'data' in sent ? sent.data : sent && 'command' in sent ? sent.command : '';
     check(live ? text === `\x1b[200~${picked} today\x1b[201~\r` : text.includes(`${picked} today`), `Send pastes "${picked} today": ${JSON.stringify(text)}`);
 
+    // A bare Claude Code command typed in full reaches the pty, terminal shown or folded, menu open or closed.
+    if (live) {
+      const pastedSince = (from: number) => pasteWrites.slice(from).filter((w) => w.tabId === tabId).map((w) => w.data);
+      for (const folded of [false, true]) {
+        await js(`PastelTerm.layout.setTerminalMinimised(${folded}, false)`);
+        for (const [how, typed] of [['menu open', '/compact'], ['menu closed', '/compact ']] as const) {
+          const menuOpen = typed === '/compact' ? await openWith(typed, (p) => p.names[0] === '/compact') : (await type(typed), null);
+          const from = pasteWrites.length;
+          await key('Enter');
+          const reached = await waitFor(() => (pastedSince(from).length ? pastedSince(from) : null), 4000);
+          const box = await js("document.getElementById('composer-input').value");
+          check(reached && reached.join('') === '\x1b[200~/compact\x1b[201~\r' && box === '' && (how === 'menu closed' || menuOpen),
+            `${folded ? 'folded' : 'shown'} terminal, ${how}: one Enter sends /compact to the pty: ${JSON.stringify(reached)}, box ${JSON.stringify(box)}`);
+          await js('(() => { const t = PastelTerm.tabs.active(); if (t) t.pending = []; })()'); // the echo is not under test
+        }
+      }
+      await js('PastelTerm.layout.setTerminalMinimised(false, false)');
+    }
+
     // Tab inserts too; an agent goes in as an @agent- mention.
     await openWith('/reviewer', (p) => p.names[0] === '@agent-reviewer'); // "/review" is a built-in now, and an exact name wins
     await key('Tab');

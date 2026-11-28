@@ -61,3 +61,6 @@ export function newestStatus(newestFirst: readonly string[]): StatusLines | null
   }
   return null;
 }
+
+// Replies newest first: the strip repeats what the page already shows when the newest reply carries the lines itself.
+export const stripRepeatsBody = (foundAt: number): boolean => foundAt === 0;

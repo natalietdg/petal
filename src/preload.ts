@@ -21,23 +21,33 @@ export type TabCommand =
   | { kind: 'new-session' }
   | { kind: 'close-active' }
   | { kind: 'cycle'; delta: number }
+  | { kind: 'go'; index: number }
   | { kind: 'activate'; tabId: TabId };
 
 const api = {
   getTheme: () => invoke('theme:get'),
   getSessions: (options: InvokeArgs<'sessions:snapshot'>[0]) => invoke('sessions:snapshot', options),
   closeSession: (sessionId: string) => invoke('sessions:close', sessionId),
+  review: {
+    list: (sessionIds: string[], tasks: Record<string, string> = {}) => invoke('review:list', { sessionIds, tasks }),
+    diff: (sessionId: string) => invoke('review:diff', { sessionId }),
+    mark: (sessionId: string, reviewed: boolean) => invoke('review:mark', { sessionId, reviewed }),
+    worktree: (sessionId: string, action: InvokeArgs<'review:worktree'>[0]['action']) => invoke('review:worktree', { sessionId, action }),
+  },
   agents: {
     list: (sessionId: string | null) => invoke('agents:list', { sessionId }),
     open: (sessionId: string, agentId: string) => invoke('agents:open', { sessionId, agentId }),
     poll: () => invoke('agents:poll'),
     close: () => invoke('agents:close'),
+    report: (sessionId: string, agentId: string) => invoke('agents:report', { sessionId, agentId }),
     onTimeline: (callback: (update: EventChannels['agents:timeline']) => void) => subscribe('agents:timeline', callback),
   },
   waiting: {
     report: (signals: SendChannels['waiting:report'][0]) => send('waiting:report', signals),
+    hide: (sessionIds: string[]) => send('waiting:hidden', sessionIds),
     onLane: (callback: (lane: EventChannels['waiting:lane']) => void) => subscribe('waiting:lane', callback),
     onOpen: (callback: (need: EventChannels['waiting:open']) => void) => subscribe('waiting:open', callback),
+    onNext: (callback: () => void) => subscribe('waiting:next', callback),
   },
   onTheme: (callback: (theme: EventChannels['theme:changed']) => void) => subscribe('theme:changed', callback),
   getCat: () => invoke('cat:get'),
@@ -48,7 +58,23 @@ const api = {
   claudeInstalled: (recheck = false) => invoke('claude:installed', { recheck }),
   claudePathTip: () => invoke('claude:path-tip'),
   replyVisibility: () => invoke('claude:reply-visibility'),
-  resumeNotes: { latest: () => invoke('resume-notes:latest') },
+  resumeNotes: {
+    latest: () => invoke('resume-notes:latest'),
+    away: (since: number) => invoke('resume-notes:away', { since }),
+    awayTab: (tabId: TabId, since: number) => invoke('resume-notes:away-tab', { tabId, since }),
+  },
+  place: { changes: (tabId: TabId, since: number) => invoke('place:changes', { tabId, since }) },
+  decisions: {
+    list: (sessionId: string) => invoke('decisions:list', { sessionId }),
+    add: (sessionId: string, decision: InvokeArgs<'decisions:add'>[0]['decision']) => invoke('decisions:add', { sessionId, decision }),
+  },
+  pipeline: {
+    list: (sessionIds: string[], tasks: Record<string, string> = {}) => invoke('pipeline:list', { sessionIds, tasks }),
+    mark: (sessionId: string, branch: string | null, stage: InvokeArgs<'pipeline:mark'>[0]['stage']) => invoke('pipeline:mark', { sessionId, branch, stage }),
+    merged: () => invoke('pipeline:merged'),
+    tagRepos: () => invoke('pipeline:tag-repos'),
+    setTags: (repo: string, text: string) => invoke('pipeline:set-tags', { repo, text }),
+  },
   onReading: (callback: (readingId: string) => void) => subscribe('reading:changed', callback),
   startShell: (tabId: TabId, { cols, rows }: TermSize, startClaude = false) => send('pty:start', { tabId, cols, rows, startClaude }),
   write: (tabId: TabId, data: string) => send('pty:write', { tabId, data }),
@@ -63,6 +89,15 @@ const api = {
     reveal: (path: string, cwd: string | null) => invoke('reply-image:reveal', { path, cwd }),
     open: (path: string, cwd: string | null) => invoke('reply-image:open', { path, cwd }),
   },
+  replyFiles: {
+    open: (source: ReviewSource, file: string) => invoke('reply-files:open', { source, file }),
+    reveal: (source: ReviewSource, file: string) => invoke('reply-files:reveal', { source, file }),
+    read: (source: ReviewSource, file: string) => invoke('reply-files:read', { source, file }),
+    saveCopies: (source: ReviewSource, match: InvokeArgs<'reply-files:save-copies'>[0]['match']) => invoke('reply-files:save-copies', { source, match }),
+    showCopies: (folder: string) => invoke('reply-files:show-copies', { folder }),
+    putBackPlan: (source: ReviewSource, match: InvokeArgs<'reply-files:put-back-plan'>[0]['match']) => invoke('reply-files:put-back-plan', { source, match }),
+    putBack: (source: ReviewSource, match: InvokeArgs<'reply-files:put-back'>[0]['match'], files: string[]) => invoke('reply-files:put-back', { source, match, files }),
+  },
   // A dropped file's absolute path; '' for a file made in the page.
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   answerPrompt: (tabId: TabId, answer: PromptAnswer) => send('prompt:answer', { tabId, answer }),
@@ -74,6 +109,7 @@ const api = {
   follow: {
     start: (sessionId: string) => invoke('follow:start', { sessionId }),
     stop: () => send('follow:stop'),
+    onOpen: (callback: (request: EventChannels['follow:open']) => void) => subscribe('follow:open', callback),
     onUpdate: (callback: (update: EventChannels['follow:update']) => void) => subscribe('follow:update', callback),
   },
   onTabClosed: (callback: (payload: EventChannels['tab:closed']) => void) => subscribe('tab:closed', callback),
@@ -85,6 +121,7 @@ const api = {
       subscribe('tabs:new-session', () => callback({ kind: 'new-session' })),
       subscribe('tabs:close-active', () => callback({ kind: 'close-active' })),
       subscribe('tabs:cycle', (delta) => callback({ kind: 'cycle', delta })),
+      subscribe('tabs:go', (index) => callback({ kind: 'go', index })),
       subscribe('tabs:activate', ({ tabId }) => callback({ kind: 'activate', tabId })),
     ];
     return () => offs.forEach((off) => off());
@@ -99,6 +136,7 @@ const api = {
   onToggleHeaders: (callback: () => void) => subscribe('headers:toggle', callback),
   onTextSizeStep: (callback: (step: EventChannels['text-size:step']) => void) => subscribe('text-size:step', callback),
   onTextSizeChanged: (callback: (sizes: EventChannels['text-size:changed']) => void) => subscribe('text-size:changed', callback),
+  onCalm: (callback: (calm: EventChannels['calm:changed']) => void) => subscribe('calm:changed', callback),
   onAdvanced: (callback: (on: EventChannels['advanced:changed']) => void) => subscribe('advanced:changed', callback),
   onStopClaude: (callback: () => void) => subscribe('claude:stop', callback),
   onConclusionsChanged: (callback: () => void) => subscribe('history:conclusions', callback),
@@ -173,6 +211,24 @@ const api = {
     addLesson: (token: string) => invoke('lessons:add', { token }),
     onLessonsChanged: (callback: () => void) => subscribe('lessons:changed', callback),
   },
+  research: {
+    list: () => invoke('research:list'),
+    read: (id: string) => invoke('research:read', { id }),
+    onChanged: (callback: () => void) => subscribe('research:changed', callback),
+  },
+  personas: {
+    card: (slug: string) => invoke('personas:card', { slug }),
+    captures: (dir: string | null) => invoke('personas:captures', { dir }),
+    pickCaptures: () => invoke('personas:pick-captures'),
+    pickRepo: () => invoke('personas:pick-repo'),
+    keptThumb: (build: string, name: string) => invoke('personas:kept-thumb', { build, name }),
+    estimate: (request: InvokeArgs<'personas:estimate'>[0]) => invoke('personas:estimate', request),
+    recheck: (request: InvokeArgs<'personas:recheck'>[0]) => invoke('personas:recheck', request),
+  },
+  usage: {
+    meter: () => invoke('usage:meter'),
+    remind: (resetsAt: number) => invoke('usage:remind', { resetsAt }),
+  },
   conclusion: {
     info: (sessionId: string) => invoke('conclusion:info', { sessionId }),
     onInfoChanged: (callback: (change: EventChannels['conclusion:info-changed']) => void) => subscribe('conclusion:info-changed', callback),
@@ -192,6 +248,13 @@ const api = {
     run: (request: InvokeArgs<'testing:run'>[0]) => invoke('testing:run', request),
     runScenarios: (request: InvokeArgs<'testing:run-scenarios'>[0]) => invoke('testing:run-scenarios', request),
     stop: (runId: string) => invoke('testing:stop', { runId }),
+    rerunTest: (request: InvokeArgs<'testing:rerun-test'>[0]) => invoke('testing:rerun-test', request),
+    openFile: (request: InvokeArgs<'testing:open-file'>[0]) => invoke('testing:open-file', request),
+    runDiff: (request: InvokeArgs<'testing:run-diff'>[0]) => invoke('testing:run-diff', request),
+    exportRun: (request: InvokeArgs<'testing:export-run'>[0]) => invoke('testing:export-run', request),
+    quarantine: (request: InvokeArgs<'testing:quarantine'>[0]) => invoke('testing:quarantine', request),
+    signOff: (request: InvokeArgs<'testing:sign-off'>[0]) => invoke('testing:sign-off', request),
+    moveTests: (request: InvokeArgs<'testing:move-tests'>[0]) => invoke('testing:move-tests', request),
     loopStart: (request: InvokeArgs<'testing:loop-start'>[0]) => invoke('testing:loop-start', request),
     agentStart: (request: InvokeArgs<'testing:agent-start'>[0]) => invoke('testing:agent-start', request),
     openCriteria: (request: InvokeArgs<'testing:open-criteria'>[0]) => invoke('testing:open-criteria', request),
@@ -243,6 +306,7 @@ const api = {
   history: {
     list: () => invoke('history:list'),
     pastSummary: () => invoke('history:past-summary'),
+    pickUp: () => invoke('history:pick-up'),
     search: (query: string) => invoke('history:search', { query }),
     conversation: (sessionId: string, before?: number) => invoke('history:conversation', { sessionId, before }),
     resume: (sessionId: string, confirmFork = false, background = false) => invoke('history:resume', { sessionId, confirmFork, background }),
@@ -266,7 +330,7 @@ const api = {
   repos: {
     list: (tabId: TabId) => invoke('repos:list', { tabId }),
     open: (tabId: TabId, where: string | RepoStartTarget) => invoke('repos:open', typeof where === 'string' ? { tabId, path: where } : { tabId, target: where }),
-    start: (tabId: TabId, target: RepoStartTarget, agent: string | null = null, worktree: string | null = null) => invoke('repos:start', { tabId, target, agent, worktree }),
+    start: (tabId: TabId, target: RepoStartTarget, agent: string | null = null, worktree: string | null = null, askBefore = 'usual') => invoke('repos:start', { tabId, target, agent, worktree, askBefore }),
     agents: () => invoke('repos:agents'),
   },
   flow: {

@@ -1,5 +1,6 @@
 // What the Agents dropdown shows per agent, and in what order. Pure, so it is unit tested without a page.
 import type { AgentSummary } from '../main/agents';
+import { tokenText } from '../shared/token-usage';
 
 export type DotStatus = 'running' | 'stalled' | 'done';
 
@@ -9,6 +10,8 @@ export interface MenuRow {
   status: DotStatus;
   time: string; // "9:42 AM · 4m"
   headless: boolean; // a `claude -p` child session
+  depth: number; // 0 for the session's own agents, 1 for one a subagent launched, and so on
+  tokens: string | null; // "12k tokens" when its log records usage
 }
 
 type Clock = (at: number) => string;
@@ -41,12 +44,36 @@ export function menuOrder<T extends Pick<AgentSummary, 'status' | 'startedAt'>>(
   return [...agents].sort((a, b) => running(a) - running(b) || b.startedAt - a.startedAt);
 }
 
+// Parents before their children, each level in menuOrder; a child whose parent isn't listed sits at the top.
+export function menuTree<T extends Pick<AgentSummary, 'id' | 'status' | 'startedAt' | 'parentId'>>(agents: readonly T[]): { agent: T; depth: number }[] {
+  const ids = new Set(agents.map((a) => a.id));
+  const childrenOf = new Map<string | null, T[]>();
+  for (const agent of agents) {
+    const parent = agent.parentId && agent.parentId !== agent.id && ids.has(agent.parentId) ? agent.parentId : null;
+    childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), agent]);
+  }
+  const out: { agent: T; depth: number }[] = [];
+  const seen = new Set<string>(); // a parent loop in hand-edited meta can't recurse forever
+  const walk = (parent: string | null, depth: number): void => {
+    for (const agent of menuOrder(childrenOf.get(parent) ?? [])) {
+      if (seen.has(agent.id)) continue;
+      seen.add(agent.id);
+      out.push({ agent, depth });
+      walk(agent.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
 export function menuRows(agents: readonly AgentSummary[], now: number, clock: Clock = localClock): MenuRow[] {
-  return menuOrder(agents).map((agent) => ({
+  return menuTree(agents).map(({ agent, depth }) => ({
     id: agent.id,
     task: agent.task,
     status: dotStatus(agent),
     time: `${clock(agent.startedAt)} · ${duration(agent, now)}`,
     headless: agent.headless === true,
+    depth,
+    tokens: agent.tokens ? `${tokenText(agent.tokens)} tokens` : null,
   }));
 }

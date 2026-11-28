@@ -10,15 +10,19 @@ import { createStrip, paintStrip } from './status-strip';
 import * as styleOffer from './style-offer';
 import { paintConclusion } from './conclusion-banner';
 import * as contextNoticeLine from './context-notice';
+import * as usageBanner from './usage-banner';
 import type { SessionSpend } from '../shared/session-spend';
+import type { UsageLimit } from '../shared/usage';
 import { infoFor, onInfo } from './conclusion-info';
 import * as banners from './reader-banners';
+import * as justAnswer from './just-answer';
 import * as prsTab from './prs-tab';
 import * as stopClaude from './stop-claude';
 import { noticeLines } from './reader-notice';
 import * as mentions from './mentions';
 import * as setupHints from './reader-setup-hints';
 import * as distillCard from './distill-card';
+import { repeatsHandoff, type Handoff } from '../shared/distillation';
 import { forgetAll, renderedReply, type RenderedReply } from './reply-cache';
 import * as codeReviewTab from './code-review-tab';
 import type { PendingEcho } from './pending-echo';
@@ -26,9 +30,14 @@ import type { ReaderNotice, ReaderState, Reply, WaitingPrompt } from '../shared/
 import { conclusionIsLatest, type Conclusion } from '../shared/conclusion';
 import { emptyLine } from '../shared/reader-empty';
 import { confirmedItems } from '../shared/confirmed';
+import { busyLineText } from '../shared/busy-line';
+import * as returnStrip from './return-strip';
+import { firstUnseen, Places } from '../shared/reader-place';
+import { lastAskOf, moveOfNeed, newestNext } from '../shared/your-move';
+import type { Need } from '../shared/needs-you';
 
 export type ReaderView = 'replies' | 'confirmed';
-type ShownUpdate = { state: ReaderState; replies: Reply[]; cwd?: string | null; waiting?: WaitingPrompt[]; pending?: PendingEcho[]; busy?: boolean; repo?: string | null; sessionId?: string | null; label?: string; tabId?: string; conclusion?: Conclusion | null; notice?: ReaderNotice | null; spend?: SessionSpend | null };
+type ShownUpdate = { state: ReaderState; replies: Reply[]; cwd?: string | null; waiting?: WaitingPrompt[]; pending?: PendingEcho[]; busy?: boolean; repo?: string | null; sessionId?: string | null; label?: string; tabId?: string; conclusion?: Conclusion | null; notice?: ReaderNotice | null; spend?: SessionSpend | null; limit?: UsageLimit | null };
 
 const latest = byId('latest');
 const older = byId('older');
@@ -39,6 +48,15 @@ const scroller = byId('reader');
 const strip = createStrip();
 strip.id = 'reader-status-strip';
 query(byId('reader-head'), '.reader-head-column').append(strip);
+strip.after(returnStrip.element()); // the ReturnStrip takes the strip's slot while it shows
+// Her last ask, one line beside the session name.
+const askLine = Object.assign(document.createElement('p'), { id: 'reader-ask', className: 'reader-ask', hidden: true });
+repoLine.after(askLine);
+let needOf: (sessionId: string) => Need | undefined = () => undefined; // app.ts: the Waiting lane's row
+export const setNeedOf = (read: typeof needOf): void => { needOf = read; };
+const hereRule = Object.assign(document.createElement('div'), { className: 'reader-you-were-here', textContent: 'You were here' });
+hereRule.setAttribute('role', 'separator');
+hereRule.setAttribute('aria-label', 'You were here');
 let latestId: string | null | undefined = null;
 const FLASH_MS = 1600;
 // The conversation reads top to bottom: earlier turns first, the newest reply last.
@@ -58,6 +76,18 @@ function paintPinned(): void {
   paintConclusion(conclusionPin, conclusionSlot, pinned?.conclusion, pinned ? infoFor(pinned.sessionId, pinned.conclusion.at ?? '') : null);
 }
 onInfo((sessionId) => { if (pinned?.sessionId === sessionId) paintPinned(); });
+
+// One Concluded banner on screen: the pinned summary steps aside (keeping its room, so nothing moves) while the full
+// banner is in view; scrolled away from it, the summary is back at the top.
+function coverPin(): void {
+  const both = !conclusionPin.hidden && !conclusionSlot.hidden;
+  const view = scroller.getBoundingClientRect();
+  const full = conclusionSlot.getBoundingClientRect();
+  const fullInView = both && full.height > 0 && full.bottom > view.top + conclusionPin.offsetHeight && full.top < view.bottom;
+  conclusionPin.classList.toggle('pin-covered', fullInView);
+}
+scroller.addEventListener('scroll', coverPin, { passive: true });
+new ResizeObserver(coverPin).observe(scroller);
 
 const timeOfReply = (iso: string | undefined): string => (iso ? timeOf(iso) : '');
 
@@ -86,8 +116,9 @@ function drawDiagrams(rendered: RenderedReply): void {
 }
 
 // Leaves the container alone when it already holds exactly these nodes, so a redraw keeps layout and scroll.
+// The "you were here" rule is not one of the replies, so it never counts as a change.
 function placeChildren(container: Element, nodes: Node[]): void {
-  const children = container.childNodes;
+  const children = [...container.childNodes].filter((node) => node !== hereRule);
   if (children.length === nodes.length && nodes.every((node, i) => children[i] === node)) return;
   container.replaceChildren(...nodes);
 }
@@ -100,7 +131,11 @@ function pendingBubble(echo: PendingEcho): HTMLDivElement {
   return bubble;
 }
 
-const writingLine = Object.assign(document.createElement('p'), { className: 'reader-writing', textContent: 'Claude is writing…' });
+const writingLine = Object.assign(document.createElement('p'), { className: 'reader-writing', textContent: busyLineText(null) });
+// When the shown tab's busy turn began: her open prompt's time, else when this line first showed for that tab.
+let writingSince: { tabId: string | undefined; at: number | null } | null = null;
+const paintWriting = (): void => { writingLine.textContent = busyLineText(writingSince?.at ?? null); };
+setInterval(paintWriting, 30_000); // minutes only, so a 30 s repaint keeps it true
 
 // A picker on the terminal: Claude has stopped to wait on her, which the log won't show until she answers.
 type Asking = 'question' | 'permission' | 'menu' | 'terminal' | null;
@@ -113,11 +148,20 @@ const ASKING_TEXT = {
 let asking: Asking = null;
 const askingLine = Object.assign(document.createElement('p'), { className: 'reader-writing reader-asking' });
 const askingLineFor = (kind: NonNullable<Asking>): HTMLParagraphElement => Object.assign(askingLine, { textContent: ASKING_TEXT[kind] });
+// One voice per ask: the prompt dock's card (question, permission, menu) or the ReturnStrip says it, so the line only
+// speaks for an ask no card can show, and only while the terminal is open (folded, the dock points at it instead).
+const askingLines = (kind: NonNullable<Asking>): HTMLElement[] => (kind === 'terminal' && !returnStrip.isShown() ? [askingLineFor(kind)] : []);
+window.addEventListener(returnStrip.SHOWN_EVENT, () => setTimeout(redraw, 0)); // the strip and the asking line give the card its slot
 
 export function setAsking(next: Asking): void {
   if (next === asking) return;
   asking = next;
   redraw();
+  // The dock's card takes room under the reader: keep the newest reply's headline in view rather than its end.
+  if ((next === 'permission' || next === 'question') && latest.dataset.replyId && !hereRule.isConnected) {
+    pinnedUntil = 0;
+    requestAnimationFrame(() => status.scrollIntoView({ block: 'start' }));
+  }
 }
 
 // Her messages after Claude's newest reply: from the log first, then reply-box sends still on their way.
@@ -136,6 +180,14 @@ function openTurn(waiting: WaitingPrompt[], pending: PendingEcho[]): OpenTurn | 
     time: first?.timestamp ?? new Date(firstEcho?.sentAt ?? Date.now()).toISOString(),
     bubbles: [...waiting.map((w) => youBubble(w.prompt)), ...pending.map(pendingBubble)],
   };
+}
+
+// The "Claude needs you" card asks it already: the same question's open-thread card would say it twice.
+function hideRepeatedThreads(reply: HTMLElement, handoff: Handoff | null): void {
+  for (const thread of reply.querySelectorAll<HTMLElement>('li.thread')) {
+    const question = thread.querySelector('.thread-question')?.textContent ?? '';
+    thread.hidden = Boolean(handoff && repeatsHandoff(question, handoff));
+  }
 }
 
 // An earlier turn in full: her message, then Claude's whole reply. Built once, then reused while the reply is unchanged.
@@ -196,6 +248,7 @@ export function rerender(): void {
   forgetAll();
   redraw();
 }
+justAnswer.onChange(rerender); // Just the answer changes how every reply is built
 
 // A reader state changed (asking, setup, folder): draw again from the cached replies.
 function redraw(): void {
@@ -204,26 +257,44 @@ function redraw(): void {
 
 export function update(shown: ShownUpdate): void {
   switchedTab = lastUpdate !== null && shown.tabId !== lastUpdate.tabId;
+  if (switchedTab) leaveTab(lastUpdate);
   lastUpdate = shown;
+  const arriving = switchedTab ? shown.tabId : undefined;
+  if (arriving) setTimeout(() => void returnStrip.arrived(arriving), 0); // after this tab's replies are on screen
   followNotesSession(shown);
   if (view === 'confirmed') refreshConfirmed();
   const { state, replies, waiting = [], pending = [], busy = false, repo = null, conclusion = null } = shown;
   const stillLatest = conclusion && conclusionIsLatest(conclusion, [replies[0]?.timestamp, waiting.at(-1)?.timestamp]); // a resumed session moved on
   pinned = notesSession && replies.length && stillLatest && conclusion ? { sessionId: notesSession, conclusion } : null; // notesSession outlives an ended claude
   paintPinned();
+  requestAnimationFrame(coverPin);
   contextNoticeLine.paint(state === 'live' ? shown.sessionId ?? null : null, shown.spend);
+  usageBanner.paint(state === 'none' ? null : shown.limit, replies);
   prsTab.paint(notesSession ?? null, `${replies.length}:${replies[0]?.id}:${replies[0]?.markdown.length ?? 0}:${waiting.length}`);
-  paintStrip(strip, replies.map((r) => r.markdown), replies.length && styleOffer.shouldOffer() ? stripOffer : null);
+  const move = moveOfNeed(shown.sessionId ? needOf(shown.sessionId) : undefined, newestNext(replies));
+  paintStrip(strip, replies.map((r) => r.markdown), replies.length && styleOffer.shouldOffer() ? stripOffer : null, move);
+  if (returnStrip.isShown() && returnStrip.shownTab() === shown.tabId) strip.hidden = true; // the card has the slot
   banners.paint();
   repoLine.textContent = repo ?? '';
   repoLine.hidden = !repo;
   const named = Boolean(shown.sessionId && shown.label); // the tab's own session name, the same one its tab and History show
   if (named) setSessionName(sessionLine, shown.label ?? ''); else sessionLine.textContent = '';
   sessionLine.hidden = !named;
+  const ask = named ? lastAskOf(shown) : '';
+  askLine.textContent = ask ? `You asked · ${ask}` : '';
+  askLine.title = ask;
+  askLine.hidden = !ask;
   column.classList.toggle('ended', state === 'ended');
   const live = state === 'live';
   const open = live ? openTurn(waiting, pending) : null;
-  const writing = !live ? [] : asking ? [askingLineFor(asking)] : busy || pending.length > 0 ? [writingLine] : [];
+  const writing = !live ? [] : asking ? askingLines(asking) : busy || pending.length > 0 ? [writingLine] : [];
+  if (!writing.includes(writingLine)) writingSince = null;
+  else {
+    const openAt = open ? Date.parse(open.time) : NaN;
+    if (Number.isFinite(openAt)) writingSince = { tabId: shown.tabId, at: openAt };
+    else if (writingSince?.tabId !== shown.tabId) writingSince = { tabId: shown.tabId, at: Date.now() };
+    paintWriting();
+  }
   if (open) {
     showOpenTurn(open, replies, writing);
     return;
@@ -249,6 +320,7 @@ export function update(shown: ShownUpdate): void {
   const rendered = replyParts(newest);
   const body = replyBody(rendered);
   placeChildren(latest, [...(rendered.bubble ? [rendered.bubble] : []), ...body, ...(needsYou ? [needsYou] : []), ...writing]);
+  hideRepeatedThreads(latest, needsYou ? distillCard.handoffFor(shown.tabId ?? null) : null);
   codeReviewTab.attach(latest, body, reviewSource(), { replyId: newest.id });
   latest.dataset.replyId = newest.id;
   placeChildren(older, [...rest].reverse().map(olderTurn)); // oldest first
@@ -282,15 +354,66 @@ function appendStop(): void {
   if (control) status.append(control);
 }
 
-// Switching tabs lands at the end of the newest reply; a new turn in the same tab lands at its start.
+// Switching back to a tab puts her where she was: above the first reply she hasn't seen (a "you were here" rule),
+// else her old scroll. A tab she never left lands at the end of the newest reply; a new turn in the same tab at its start.
 let switchedTab = false;
 const PIN_TO_END_MS = 2000; // long enough for diagrams and images to settle; later jumps (find, the contents rail) are left alone
 let pinnedUntil = 0;
+const places = new Places();
+let ruleBefore: string | null = null; // the reply the "you were here" rule sits above, until she switches tabs again
+
+// She is leaving this tab: keep her scroll and the newest reply she saw; the ReturnStrip takes its own snapshot.
+function leaveTab(previous: ShownUpdate | null): void {
+  hereRule.remove(); // the rule is for one return only
+  ruleBefore = null;
+  const tabId = previous?.tabId;
+  if (!tabId) return;
+  const seen = previous.replies[0]?.id ?? null;
+  places.leave(tabId, { scrollTop: scroller.scrollTop, seenReplyId: seen, leftAt: Date.now() });
+  returnStrip.left(tabId, seen);
+}
+
+const replyElement = (id: string): HTMLElement | null =>
+  (latest.dataset.replyId === id ? status : older.querySelector<HTMLElement>(`[data-reply-id="${CSS.escape(id)}"]`));
+
+// True when her place was put back; the rule goes above the oldest unseen reply.
+function restorePlace(tabId: string | undefined): boolean {
+  const place = tabId ? places.get(tabId) : null;
+  if (!place || !lastUpdate) return false;
+  const unseen = firstUnseen(lastUpdate.replies.map((r) => r.id), place.seenReplyId);
+  const target = unseen ? replyElement(unseen) : null;
+  pinnedUntil = 0;
+  if (target && unseen) {
+    ruleBefore = unseen;
+    target.before(hereRule);
+    hereRule.scrollIntoView({ block: 'start' });
+  } else {
+    scroller.scrollTop = place.scrollTop;
+  }
+  return true;
+}
+
+// The ReturnStrip's chips and Jump: the rule, the end of the newest reply, or this reply's changed files.
+export function jumpTo(target: returnStrip.JumpTarget): void {
+  const files = target === 'files' ? latest.querySelector<HTMLElement>('.rf-row') : null;
+  if (target === 'rule' && hereRule.isConnected) hereRule.scrollIntoView({ block: 'start' });
+  else if (files) files.scrollIntoView({ block: 'start' });
+  else latest.scrollIntoView({ block: 'end' });
+}
+
+// A redraw rebuilt the replies: the rule goes back above its reply.
+function keepRule(): void {
+  const target = ruleBefore ? replyElement(ruleBefore) : null;
+  if (target && hereRule.nextSibling !== target) target.before(hereRule);
+}
+
 function bringIntoView(id: string | undefined): void {
-  if (switchedTab) {
+  keepRule();
+  const restored = switchedTab && restorePlace(lastUpdate?.tabId);
+  if (switchedTab && !restored) {
     pinnedUntil = Date.now() + PIN_TO_END_MS;
     latest.scrollIntoView({ block: 'end' });
-  } else if (id !== latestId) {
+  } else if (!switchedTab && id !== latestId) {
     pinnedUntil = 0;
     status.scrollIntoView({ block: 'start' });
   }
@@ -385,6 +508,7 @@ notice.setAttribute('role', 'alert');
 older.before(notice);
 notice.after(setupHints.pathTipLine);
 notice.after(contextNoticeLine.line);
+notice.after(usageBanner.line); // first under the startup notice: a limit stop matters more than context size
 export const setPathTip = setupHints.setPathTip;
 export function showNotice(text: string): void {
   notice.textContent = text;

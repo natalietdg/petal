@@ -43,9 +43,11 @@
 .status.empty .status-action { margin-top: 14px; font-size: 14px; }
 #consent:focus { outline: none; } /* focused so Esc reaches it, not to be tabbed to */
 
-/* The last quit's resume notes, once on launch, under the reader notice (reader-notice.ts). */
+/* Pick up where you left off, on launch under the reader notice (reader-notice.ts): the last quit's notes, else the last sessions. */
 .resume-notice { margin: 16px 0 22px; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 10px; color: var(--reader-fg); font: 14px/1.5 var(--ui-font); }
+.resume-notice-heading { margin: 0 0 6px; font: 600 15px/1.3 var(--ui-font); }
 .resume-notice-line { margin: 0 0 12px; }
+.resume-notice-where { margin: 0 0 6px; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resume-notice-list { margin: 0 0 10px; padding: 0; list-style: none; }
 .resume-notice-row { padding: 4px 0; }
 .resume-notice-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

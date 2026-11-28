@@ -1,10 +1,11 @@
-// Optional dock buttons: Library once it is on, Testing once a suite is known, Board always (rules in shared/dock-visibility.ts).
+// Optional dock buttons: Library once it is on, Testing once a suite is known, Research once a persona exists, Board always (rules in shared/dock-visibility.ts).
 // A button whose view is open stays, so closing a tab never strands her in a view with no button.
 import * as tabs from './tabs';
 import { byId, isIpcError } from './dom';
+import * as calm from './calm';
 import { OPTIONAL_BUTTONS, buttonShown, libraryOn, type DockFacts } from '../shared/dock-visibility';
 
-const facts: Omit<DockFacts, 'sessions'> = { libraryOn: false, hasSuite: null };
+const facts: Omit<DockFacts, 'sessions'> = { libraryOn: false, hasSuite: null, hasResearch: false, readerFirst: false };
 
 export function sync(): void {
   const now: DockFacts = { ...facts, sessions: tabs.ids().length };
@@ -34,5 +35,13 @@ async function readSuite(): Promise<void> {
 // A run means the repo has a suite; a suite drafted in Testing is seen when that view closes.
 window.pastel.testing.onRunUpdate(() => { facts.hasSuite = true; sync(); });
 new MutationObserver(() => void readSuite()).observe(byId('testing-button'), { attributes: true, attributeFilter: ['aria-pressed'] });
+async function readResearch(): Promise<void> {
+  const list = await window.pastel.research.list();
+  facts.hasResearch = !isIpcError(list) && list.personas.length > 0;
+  sync();
+}
+window.pastel.research.onChanged(() => void readResearch());
+calm.onChange(({ readerFirst }) => { facts.readerFirst = readerFirst; sync(); });
 void readLibrary();
 void readSuite();
+void readResearch();

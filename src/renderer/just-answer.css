@@ -1,0 +1,27 @@
+/* Just the answer (just-answer.ts, fold.ts): headline, dek and status lines show; the rest folds behind one button. */
+:root[data-just-answer] .prose.answer-fold:not(.answer-open) > :not(.answer-part) { display: none; }
+
+.answer-more-bar { margin: 0.6em 0 0; }
+.answer-more {
+  min-height: 24px;
+  padding: 2px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: 600 12px/1.6 var(--ui-font);
+  cursor: pointer;
+}
+.answer-more:hover { background: var(--code-bg); color: var(--reader-fg); }
+.answer-more:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+
+/* The reply opens with a recap: one quiet line above it, not a warning. */
+.prose .answer-missing {
+  margin: 0 0 0.5em;
+  font: 500 calc(11.5px * var(--reader-scale)) / 1.4 var(--ui-font);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* The header's buttons keep one line each at 800 wide; head-fit.ts folds them to icons when the row runs out of room. */
+.reader-head-end .notes-toggle { white-space: nowrap; }

@@ -1,0 +1,246 @@
+{
+  "persona": "Terminal power users",
+  "slug": "terminal-users",
+  "who": "Developers who live in Ghostty, iTerm2, Kitty, WezTerm or Warp, usually under tmux or zellij, with tuned keybindings, fonts and copy habits, and who run Claude Code inside the terminal they already chose.",
+  "summary": "They want Claude's long replies to be readable and their many agents to be visible, without giving up their terminal, their muscle memory or their scrollback. A tool earns a place only if it sits beside their setup (read-only follow, notifications, rendered markdown) rather than replacing it, stays fast and light, and never steals a key they already use.",
+  "findings": {
+    "lookingFor": [
+      {"text": "Rendered markdown and diagrams for agent output, because Claude Code's TUI shows long replies as a flat wall with raw syntax and no hierarchy.", "sources": [5, 6, 12]},
+      {"text": "One place that shows which of many parallel Claude sessions is finished or blocked on approval, plus a fast way to jump to it.", "sources": [10, 14]},
+      {"text": "Desktop notifications when Claude is done or waiting, which tmux and some terminals swallow.", "sources": [14, 16]},
+      {"text": "Reliable scrollback and copy across tmux, SSH and Claude Code's own fullscreen renderer.", "sources": [1, 3, 13, 15]}
+    ],
+    "frictions": [
+      {"text": "Claude Code's renderer has repeatedly broken terminal scrollback; two pages of history is called unusable.", "sources": [1, 4]},
+      {"text": "Copy/paste is broken across surfaces: mouse reporting stops click-drag selection and tmux copy-mode.", "sources": [3, 13, 15]},
+      {"text": "Streaming output floods multiplexers with scroll events and flicker, making tmux sessions hard to follow.", "sources": [2, 4]},
+      {"text": "Running many Claude terminals at once costs a lot of memory, and Electron layers are blamed for bloat.", "sources": [17, 18]},
+      {"text": "Unfamiliar default keybindings are the first complaint about any new terminal-adjacent tool.", "sources": [11]}
+    ],
+    "expectations": [
+      {"text": "Every key is remappable or unbindable from a config file, and an unbound key passes through to the shell.", "sources": [19]},
+      {"text": "Cmd+number selects tabs and Cmd+Opt+number selects windows; this is learned behaviour from iTerm2.", "sources": [21]},
+      {"text": "Selecting text copies it (Ghostty defaults copy-on-select to true on macOS).", "sources": [20]},
+      {"text": "No login, no surprise network calls, no shell content sent to third parties.", "sources": [7, 8]},
+      {"text": "Low and consistent input latency; they notice tail latency on single keystrokes.", "sources": [9]}
+    ],
+    "intuitive": [
+      {"text": "A read-only viewer next to the real terminal fits how they already work: they keep tmux as the source of truth and add rendered output beside it.", "sources": [12, 14]},
+      {"text": "Status-at-a-glance for blocked and finished agents, the pattern people already build into tmux status bars.", "sources": [10]}
+    ],
+    "notIntuitive": [
+      {"text": "A tool that claims a familiar shortcut for something unrelated (theme, layout) breaks muscle memory immediately.", "sources": [11, 21]},
+      {"text": "Having two scrollbacks (the multiplexer's and the agent's) that disagree makes copying and finding output confusing.", "sources": [15, 16]}
+    ],
+    "smart": [
+      {"text": "Following sessions from transcripts instead of owning the pty avoids fighting the multiplexer's rendering and keeps the user's terminal untouched.", "sources": [2, 15]},
+      {"text": "Native platform integration with shared core code is what won Ghostty its following; polish on macOS is valued, not dismissed.", "sources": [23]}
+    ],
+    "notSmart": [
+      {"text": "Wrapping a terminal in Chromium is seen as needless weight; Electron is shorthand for slow and bloated.", "sources": [17, 18]},
+      {"text": "Required accounts and default-on telemetry in a terminal product are near-instant uninstalls.", "sources": [7, 8]},
+      {"text": "Bundling an LLM into the terminal itself draws hostility from this crowd.", "sources": [24]}
+    ],
+    "improvements": [
+      {"text": "Large, configurable scrollback and in-terminal search.", "sources": [1, 22]},
+      {"text": "User-editable keybindings that never shadow tab-switching keys.", "sources": [19, 21]},
+      {"text": "Notifications that reach the desktop and click through to the exact pane that needs input.", "sources": [10, 14, 16]},
+      {"text": "Rendered markdown and Mermaid alongside the agent, without leaving the terminal.", "sources": [5, 12]}
+    ]
+  },
+  "sources": [
+    {"id": 1, "title": "anthropics/claude-code #41965: v2.1.89 regression, flicker-free rendering destroys terminal scrollback by default", "url": "https://github.com/anthropics/claude-code/issues/41965", "quote": "One or two pages of scrollback is not enough to work with claude code, the system is unusable."},
+    {"id": 2, "title": "anthropics/claude-code #9935: Excessive scroll events causing UI jitter in terminal multiplexers", "url": "https://github.com/anthropics/claude-code/issues/9935", "quote": "using tmux remote sessions the TUI re-rendering makes interactive use difficult or impossible due to infinite scrolling"},
+    {"id": 3, "title": "anthropics/claude-code #81472: [META] Copy/paste is broken across all surfaces", "url": "https://github.com/anthropics/claude-code/issues/81472", "quote": "Mouse reporting is enabled by default, so click-drag selection, right-click paste, and tmux copy-mode stop working"},
+    {"id": 4, "title": "anthropics/claude-code #769: In-progress Call causes Screen Flickering", "url": "https://github.com/anthropics/claude-code/issues/769", "quote": "terminal flickers/rapidly scrolls up and down while Claude Code streams edits, making it very difficult to follow the output."},
+    {"id": 5, "title": "anthropics/claude-code #13600: Markdown renderer support in Claude Code CLI", "url": "https://github.com/anthropics/claude-code/issues/13600", "quote": "Currently, Claude Code CLI displays raw markdown syntax in responses."},
+    {"id": 6, "title": "anthropics/claude-code #93535: Theme tokens for Markdown elements in assistant output", "url": "https://github.com/anthropics/claude-code/issues/93535", "quote": "its really hard to find what is important because everything looks the same."},
+    {"id": 7, "title": "Hacker News: Warp terminal, no more login required", "url": "https://news.ycombinator.com/item?id=42247583", "quote": "The fact that they even required a login in the first place is crazy for a terminal."},
+    {"id": 8, "title": "Hacker News: Warp terminal, no more login required (telemetry comment)", "url": "https://news.ycombinator.com/item?id=42247583", "quote": "I do not like normalizing the deviancy of sending shell input to a third party."},
+    {"id": 9, "title": "Dan Luu: Terminal latency", "url": "https://danluu.com/term-latency/", "quote": "Conversely, I type individual characters often enough that I'll notice tail latency."},
+    {"id": 10, "title": "Josh Morony: Effectively manage attention across multiple coding agents", "url": "https://www.joshmorony.com/effectively-manage-attention-across-multiple-coding-agents/", "quote": "Which are blocked waiting for you to approve a command?"},
+    {"id": 11, "title": "Hacker News comment on Herdr Studio (keybindings)", "url": "https://news.ycombinator.com/item?id=49653765", "quote": "The one issue I have with herdr is its default key bindings are not familiar with anything I've used before."},
+    {"id": 12, "title": "Hacker News comment on Herdr Studio (rendered output)", "url": "https://news.ycombinator.com/item?id=49653765", "quote": "The only thing I’m missing is viewing rendered markdown and mermaid charts as part of the agent outputs."},
+    {"id": 13, "title": "Hacker News comment: Tmux and Claude Code, Sessions, Send-Keys, and the Ceiling", "url": "https://news.ycombinator.com/item?id=50155107", "quote": "I have never been able to get copy-paste to work 100% of the time."},
+    {"id": 14, "title": "Hacker News comment on cmux (Ghostty-based terminal)", "url": "https://news.ycombinator.com/item?id=48559650", "quote": "cmux -- a ghostty based terminal that adds some bells and whistles, literally for notifications when claude is done."},
+    {"id": 15, "title": "Hacker News comment: Claude Code On-the-Go", "url": "https://news.ycombinator.com/item?id=46496810", "quote": "tmux's scrollback seems to clash with CC's, and makes copying between windows etc challenging."},
+    {"id": 16, "title": "Hacker News comment: Herdr, One terminal to rule them all", "url": "https://news.ycombinator.com/item?id=48828400", "quote": "washed-out colors in Claude Code, desktop notifications not passing through, scrollback weirdness"},
+    {"id": 17, "title": "Hacker News comment: When does MCP make sense vs CLI?", "url": "https://news.ycombinator.com/item?id=47349352", "quote": "Electron wrapping Chromium wrapping Node.js just to reach a terminal."},
+    {"id": 18, "title": "Hacker News comment: What do you NOT like about Cursor / VSCode / Claude Code desktop / Codex?", "url": "https://news.ycombinator.com/item?id=48102383", "quote": "each claude code terminal eats up easily 200MB of RAM."},
+    {"id": 19, "title": "Ghostty docs: Custom keybindings", "url": "https://ghostty.org/docs/config/keybind", "quote": "Ghostty supports flexible, custom keybindings through the `keybind` configuration option."},
+    {"id": 20, "title": "Ghostty docs: Configuration reference (copy-on-select)", "url": "https://ghostty.org/docs/config/reference", "quote": "Whether to automatically copy selected text to the clipboard."},
+    {"id": 21, "title": "iTerm2 documentation: Preferences, Keys", "url": "https://iterm2.com/documentation-preferences-keys.html", "quote": "Tabs are normally navigated with cmd+number, but you can change the modifier used for that function here."},
+    {"id": 22, "title": "xterm.js API: ITerminalOptions (scrollback)", "url": "https://xtermjs.org/docs/api/terminal/interfaces/iterminaloptions/", "quote": "The amount of scrollback in the terminal. Defaults to 1000."},
+    {"id": 23, "title": "Mitchell Hashimoto: Ghostty 1.0 reflection", "url": "https://mitchellh.com/writing/ghostty-1-0-reflection", "quote": "I've been able to effortless integrate platform-native experiences into Ghostty while keeping over 90% of the code shared."},
+    {"id": 24, "title": "Hacker News: Warp terminal, no more login required (AI comment)", "url": "https://news.ycombinator.com/item?id=42247583", "quote": "Throwing in an LLM and natural language sounds like an express elevator to hell."}
+  ],
+  "scenarios": [
+    {
+      "id": "terminal-users-01",
+      "title": "Scrolling back for tool output that never became a reply",
+      "situation": "After a 40-minute Claude run in a Petal tab, she wants the exact test failure Claude saw twenty tool calls ago. The reader shows replies, but the failing stack trace was tool output in the terminal. She scrolls the terminal pane and it stops short; ⌘F searches the reader, not the terminal.",
+      "job": "When a long Claude run has scrolled past the output I need, I want to search and scroll the full terminal history, so I can find the exact error without asking Claude to rerun it.",
+      "feature": "Reader (Replies tab) with Find in the reader (⌘F); the terminal pane itself has no history feature",
+      "works": "Replies are saved as pages and are searchable with ⌘F, and History search reads past conversations, so prose answers do not depend on terminal scrollback at all.",
+      "lacks": "The terminal is created without a scrollback option, so xterm.js keeps its default of 1000 lines (src/renderer/terminal.ts). No search addon is loaded, so there is no way to search the terminal. Tool output, diffs and shell commands outside replies get lost, the same pain users report about Claude Code's own scrollback.",
+      "fix": "Set scrollback to 10,000+ (configurable in Customize), load @xterm/addon-search, and route ⌘F to terminal search when the terminal has focus.",
+      "severity": "high",
+      "sources": [1, 15, 22],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "The terminal pane in every capture is a bare xterm with no search affordance, and the Terminal options in terminal.ts still set no scrollback and load no search addon, so I am capped at 1000 lines and ⌘F only ever searches prose. The only place tool output shows up is the subagent panel (Bash · Running npm test · Output), which covers agents, not the main session's own tool calls. My stack trace from twenty calls ago is still gone; I would have to ask Claude to rerun the tests.", "captures": ["snapshot-tabs-first.png", "snapshot-agents-panel-paleSky.png"]},
+        {"round": 2, "verdict": "resolved", "notes": "This is what I asked for: ⌘F with the terminal focused opens a find bar inside the pane with '1 of 4', up/down and close, every hit highlighted, and SCROLLBACK_LINES is 10,000 in terminal.ts. 10,000 is still a fixed number with no setting, and a 40-minute run with verbose test output can outgrow it. Small leftover: after closing the bar the last match stays selected in pink in the next capture, which reads like a stale highlight.", "captures": ["snapshot-pu-terminal-find-nightPastel.png", "snapshot-pu-waiting-strip-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "terminal-users-02",
+      "title": "⌘1 switches theme instead of tab",
+      "situation": "An iTerm2 user with three Petal tabs presses ⌘2 to jump to the second session, as she does dozens of times a day. Petal changes the colour theme instead. She tries ⌘⌥1 out of window-switching habit and the reading style changes.",
+      "job": "When I switch between Claude sessions, I want my existing tab and window keys to work, so I can move without thinking or reaching for the mouse.",
+      "feature": "Shortcuts guide (⌘/) and next/previous tab (⌘⇧] / ⌘⇧[, ⌃⇥)",
+      "works": "Next/previous tab shortcuts match common terminal conventions, ⌘T/⌘W/⌘N behave as expected, and the Shortcuts guide lists every key.",
+      "lacks": "⌘1–4 are bound to themes and ⌘⌥1–5 to reading styles (src/shared/shortcuts.ts), the exact keys iTerm2 uses for tabs and windows. Nothing can be remapped or unbound, and there is no direct jump to tab N.",
+      "fix": "Bind ⌘1–9 to go to tab N, move themes and reading styles to the View menu without default accelerators (or ⌃⌘N), and read optional overrides from a keybindings file.",
+      "severity": "high",
+      "sources": [11, 19, 21],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "No capture of the shortcuts guide, so judged from src/shared/shortcuts.ts: themeAccelerator is still CmdOrCtrl+1..N and readingAccelerator is now CmdOrCtrl+Alt+1..4, so both iTerm2 muscle-memory chords still repaint the app instead of moving me. There is no go-to-tab-N action anywhere in ACCEL and no keybindings file. The recent move of reading styles off ⇧⌘3/4 shows someone cares about OS collisions, but it landed on ⌥⌘N, which is my window-switch key.", "captures": []},
+        {"round": 2, "verdict": "partly", "notes": "The big one is fixed: tabAccelerator is ⌘1–8, ⌘9 is the last tab as in iTerm and Chrome, themes moved to ⌃⌘1–4, and ⌘J jumps to the next waiting session. But readingAccelerator is still CmdOrCtrl+Alt+N and Customize now advertises 'reading style (⌥⌘1–6)', so my window-switch chord still restyles the reader, now across six keys instead of four. No keybindings file, so I can't unbind it myself; the stated reason (it would desync the guide) is the team's problem, not mine.", "captures": ["snapshot-pu-customize-terminal-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "terminal-users-03",
+      "title": "Copying one command out of a reply",
+      "situation": "Claude suggests a migration command inside a long reply. She wants just that line in her clipboard to run in another pane. In Ghostty she would select it and it would already be copied.",
+      "job": "When Claude hands me a command or path, I want to copy exactly that snippet in one gesture, so I can paste it into another shell without cleanup.",
+      "feature": "Copy on every reply (reader)",
+      "works": "One click copies the whole reply as a styled section, diagrams included, and normal text selection works in the reader.",
+      "lacks": "Copy is whole-reply only; no per-code-block copy button was found in the renderer. The terminal has no copy-on-select, and macOptionClickForcesSelection is not set, so when Claude Code's fullscreen mode captures the mouse, drag selection in the terminal pane may fail the way users report elsewhere. Assumption to validate: whether Shift-drag selection works in Petal's terminal while Claude Code has mouse reporting on.",
+      "fix": "Add a copy button on each code block in the reader, and set macOptionClickForcesSelection plus an opt-in copy-on-select for the terminal.",
+      "severity": "medium",
+      "sources": [3, 13, 20],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "The only copy control in the captures is the single Copy pill under the whole reply, and it copies a styled section when I want one plain line. In the committed tree there is no per-code-block button; a code-copy.ts is in the working tree but is not in the git index yet, so it is not what ships. The terminal options still lack macOptionClickForcesSelection and copy-on-select. Also, the user bubble shows echo strip-[31mok, raw escape residue that would land in my clipboard.", "captures": ["snapshot-update-pill.png", "snapshot-gaps-follow-book-1280.png", "snapshot-agents-panel-paleSky.png"]},
+        {"round": 2, "verdict": "resolved", "notes": "All three asks landed in code: code-copy.ts puts a Copy button on every fenced block (label drawn in CSS so ⌘F and whole-reply Copy never pick it up), terminal.ts sets macOptionClickForcesSelection, and Customize › Terminal has an opt-in Copy on select with a plain '⌥-drag' hint. No capture shows a code block with its Copy button, so the one-click snippet copy is verified from source only. Copy on select is off by default, which is the safe call but means Ghostty users still have to find the checkbox.", "captures": ["snapshot-pu-customize-terminal-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "terminal-users-04",
+      "title": "Six tmux agents, one is blocked on approval",
+      "situation": "She runs six Claude Code sessions in tmux panes inside Ghostty and keeps Petal open on a second screen. One agent has been stalled for ten minutes on a permission prompt. Petal shows it in Waiting and sends a Mac notification, but clicking it opens Petal, where the session is read-only.",
+      "job": "When one of my terminal agents is blocked, I want to be told and taken to the exact pane, so I can approve it and keep the others moving.",
+      "feature": "Waiting button and Follow a session you already have (outside sessions)",
+      "works": "Petal reads outside sessions from their transcripts and Claude Code's status file, gathers questions and waits across all of them into one Waiting list, and raises a Mac notification, which tmux often fails to pass through.",
+      "lacks": "Clicking the notification lands in a read-only Petal view that says to use the terminal where it runs, with no hint of which terminal, tmux session or pane. A permission prompt never reaches the transcript, so the row cannot say what is waiting.",
+      "fix": "Record the session's tty or $TMUX_PANE (via the Petal hook) and show it on the Waiting row with a Copy button for `tmux select-pane -t <pane>`, or open the terminal app when known.",
+      "severity": "high",
+      "sources": [10, 14, 16],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "The Board is genuinely useful: outside sessions show Working or Idle, repo and branch, a Doing/Next line and an 'outside Petal' tag, which is my tmux status bar done properly. But the trail ends at 'To answer, use the app or terminal where it runs' with no tty, tmux session or pane, so with six panes I still hunt by hand. Worse, the card offers to quit an outside Claude ('the app or terminal where it runs will lose it'); a viewer that can kill processes inside my tmux breaks the read-only promise that made me trust it.", "captures": ["snapshot-gaps-board-outside-nightPastel-1600.png", "snapshot-gaps-board-outside-close-paleSky-1600.png", "snapshot-gaps-follow-book-1280.png"]},
+        {"round": 2, "verdict": "partly", "notes": "The trust problem is fixed: the outside card's close now asks 'Stop following it in Petal? It keeps running where it is', with Quit demoted to a separate 'Quit it instead...' link. session-where.ts maps the pid's tty to a tmux pane and waiting.ts renders 'ttys004 · tmux %3' with a Copy for select-pane, but no capture shows that row, because every waiting fixture is a Petal tab. The new Waiting strip above the reply box, the surface I actually see all day, shows question, session and age but no pane, and select-pane alone does not switch my tmux window or Ghostty tab.", "captures": ["snapshot-pu-stop-following-nightPastel.png", "snapshot-pu-waiting-strip-paleSky.png", "snapshot-waiting-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "terminal-users-05",
+      "title": "Rendered replies without leaving Ghostty",
+      "situation": "She will never move Claude out of Ghostty plus tmux, but wants Claude's long design write-ups and Mermaid diagrams rendered. She opens Petal only to read. To follow a session she has to find the offer on the empty reader or the What's next card.",
+      "job": "When Claude writes a long structured answer in my terminal, I want it rendered beside my terminal automatically, so I can read it properly without changing where I work.",
+      "feature": "Follow a session you already have",
+      "works": "Following is read-only and terminal-agnostic, so it never fights tmux rendering. Replies get headlines, syntax colours and Mermaid diagrams, which is exactly what these users ask for.",
+      "lacks": "Starting a follow is a click from the empty reader or the What's next card; there is no CLI or URL entry point and no keyboard shortcut. Petal opens as a full app with dock, pet and session pill, not a compact companion.",
+      "fix": "Add a `petal follow` command (or petal:// URL) that follows the current directory's live session, plus a follow-only window mode that hides the terminal pane and dock.",
+      "severity": "medium",
+      "sources": [5, 6, 12],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "The payoff is real: the followed reply renders as a big readable headline with Doing/Next in the margin, and the empty-reader offer names my live sessions by title so the first follow is one click. Everything around it is wrong for a read-only companion: half the window is still Petal's own terminal pane with a shell I will never use, plus the dock, pet and session pill. There is no `petal follow`, URL or shortcut, so I reach for the mouse every time.", "captures": ["snapshot-gaps-empty-reader-follow-offer.png", "snapshot-gaps-follow-book-1280.png"]},
+        {"round": 2, "verdict": "partly", "notes": "follow-url.ts gives me a scriptable entry: open 'petal://follow?cwd=$PWD' finds the live session in that folder and follows it, and '&terminal=hide' drops the terminal pane, so a tmux keybinding can do it. It only registers in packaged builds and is skipped in snapshot runs, so there is no capture of follow-only mode at all, and failures come back as a modal dialog rather than text in my shell. It is still a URL, not a 'petal follow' command, and nothing says the pet, dock and session pill go away in follow-only.", "captures": []}
+      ]
+    },
+    {
+      "id": "terminal-users-06",
+      "title": "Their font, their prompt, broken glyphs",
+      "situation": "She has used Berkeley Mono with a Nerd Font prompt for years. In Petal's terminal, her starship prompt shows boxes where the powerline glyphs should be, lines sit at 1.5 height with extra letter spacing, and only the size can be changed.",
+      "job": "When I open a shell in a new tool, I want it to look and feel like my terminal, so I can read output at the density I am used to.",
+      "feature": "Text size (⌘= / ⌘- / ⌘0, Customize)",
+      "works": "Terminal and reader sizes are set separately and saved, and Atkinson Hyperlegible Mono is a readable default for newcomers.",
+      "lacks": "The terminal font family is hard-coded to Atkinson Hyperlegible Mono, with lineHeight 1.5 and letterSpacing 1 (src/renderer/terminal.ts). There is no setting for family, line height or ligatures. Assumption to validate: that Nerd Font glyphs render as boxes, since the fallback is generic monospace.",
+      "fix": "Add Terminal font family and line height in Customize, defaulting to the current values, with an optional fallback chain for symbol fonts.",
+      "severity": "medium",
+      "sources": [16, 19, 23],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "The render-check capture shows it plainly: wide tracking and tall line gaps, about five lines of output in a pane that would hold eight or nine in my Ghostty. terminal.ts still hard-codes the family, lineHeight 1.5 and letterSpacing 1, and Customize only offers size. No capture includes a Nerd Font or powerline prompt, so the glyph-box risk is still unverified.", "captures": ["snapshot-tabs-first.png", "snapshot-gaps-board-outside-nightPastel-1600.png"]},
+        {"round": 2, "verdict": "resolved", "notes": "Customize › Terminal now has Font family as a comma-separated fallback chain with the exact hint I need ('Berkeley Mono', 'Symbols Nerd Font Mono'), Line height (with '1.1 is close to most terminals'), Letter spacing and Reset terminal look, and terminal.ts applies them live. Defaults are unchanged, so out of the box it is still the airy 1.5 / 1px pane. No capture shows a powerline prompt after setting a Nerd Font, so the glyph fix is proven by the setting existing, not by a render.", "captures": ["snapshot-pu-customize-terminal-paleSky.png", "snapshot-pu-customize-terminal-nightPastel.png"]}
+      ]
+    },
+    {
+      "id": "terminal-users-07",
+      "title": "Twenty sessions, and the Mac gets warm",
+      "situation": "She raises the session limit to 20, as Petal allows, and runs a full day of parallel agents. Each tab is an xterm with its own WebGL renderer inside Chromium, on top of each Claude Code process's own memory.",
+      "job": "When I run many agents at once, I want the viewer to stay light and responsive, so I can keep it open all day without it becoming the bottleneck.",
+      "feature": "Sessions (up to 20 open, Customize › Sessions)",
+      "works": "The reader redraws only the reply that changed, and WebGL context loss falls back to the DOM renderer instead of crashing.",
+      "lacks": "There are no visible resource numbers and no lighter mode for idle tabs. Assumption to validate: Chromium caps live WebGL contexts (commonly around 16), so tabs past that may silently drop to the slower DOM renderer. Check by opening 20 tabs and logging each TermView's renderer kind and the app's memory in Activity Monitor.",
+      "fix": "Dispose the WebGL addon on hidden tabs and reattach on focus, and show Petal's own memory in the Sessions pill tooltip.",
+      "severity": "medium",
+      "sources": [9, 17, 18],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "No capture with many tabs open. The limit capture shows a sensible guard ('4 open, your limit is 2', offer to close the oldest idle Claude), which caps the count but says nothing about weight. In code the WebGL addon is still created per tab and only disposed on context loss, never on hide, and there is no memory figure anywhere. The 16-context cliff is still an untested assumption.", "captures": ["snapshot-sessions-limit-paleSky.png"]},
+        {"round": 2, "verdict": "partly", "notes": "terminal.ts now holds a WebGL context only while a tab is shown and gives it back on hide, with the renderer kind exposed as 'webgl' or 'dom', which removes the 16-context cliff by design. Nobody has opened 20 tabs and logged it, so it is still unmeasured, and reattaching WebGL on every tab switch could add a visible hitch I would notice. There is still no memory figure for Petal itself anywhere I can see.", "captures": []}
+      ]
+    },
+    {
+      "id": "terminal-users-08",
+      "title": "What does this app send, and where?",
+      "situation": "Before trusting Petal with her ~/.claude folder, she wants to know what leaves her machine. She sees Library, Lessons and Code review spawning extra Claude calls, and an updater that checks in the background.",
+      "job": "When a tool sits next to my shell, I want to know exactly what it reads and sends, so I can trust it with my transcripts and code.",
+      "feature": "Read your Claude folder? consent, token estimates for Library, cheaper-model background calls with a daily count",
+      "works": "Folder reading is opt-in and revocable, Library and Lessons are off until turned on, Library estimates tokens before any call, background calls are counted, and there is no login.",
+      "lacks": "There is no single page listing every outbound call (updater, Code review, Deploy order, Library, Lessons) and which ones run automatically. Code review starts on replies that changed code; whether that is opt-in is not stated in the changelog.",
+      "fix": "Add a Customize › Network page listing each outbound call, its trigger and an off switch, including automatic update checks.",
+      "severity": "low",
+      "sources": [7, 8, 24],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "The update pill ('Petal 9.9.9 ready · Restart') is my first sign that Petal checked and downloaded an update in the background; updater.ts sets autoDownload true with no visible switch. The conversation capture shows 'Code review (2)' already attached to a reply I never asked to review, and the token line under the header is the only cost hint. There is still no one page that lists what leaves my machine and lets me turn each off.", "captures": ["snapshot-update-pill.png", "snapshot-conversation-top.png"]},
+        {"round": 2, "verdict": "resolved", "notes": "Customize › Network is the page I wanted: each call with its destination, an 'on demand' or 'automatic when on' tag, its trigger and how to stop it, and it clears up Code review (listing changed code reads the transcript and sends nothing; only Explain calls out). Automatic update checks now have a real off switch (updates.autoCheck). It is still default on, and once a check runs updater.ts keeps autoDownload true, so a background download still happens unless I find the page first.", "captures": ["snapshot-pu-customize-network-paleSky.png", "snapshot-pu-customize-network-nightPastel.png"]}
+      ]
+    }
+  ],
+  "round1": {
+    "overall": "Petal is at its best as a read-only companion: the Board's outside-Petal cards and the followed-reply headline are exactly the status bar plus rendered markdown I asked for. As a terminal it is still not mine: 1000-line scrollback with no search, a hard-coded airy font, and ⌘1 and ⌥⌘1 repainting the app instead of switching tabs. Following leaves half the window to a Petal shell I will never use, and the trail from a blocked agent stops at 'the terminal where it runs' with no pane. The quit-outside-Claude action and silent auto-download chip away at the trust that read-only following earns.",
+    "intuitive": [
+      "Board cards for outside sessions with status, repo, branch and an 'outside Petal' tag (snapshot-gaps-board-outside-nightPastel-1600.png).",
+      "One-click follow offers that name my live sessions by title on the empty reader (snapshot-gaps-empty-reader-follow-offer.png).",
+      "The followed reply rendered as a large headline with Doing/Next beside it (snapshot-gaps-follow-book-1280.png)."
+    ],
+    "notIntuitive": [
+      "⌘1–N switch theme and ⌥⌘1–4 switch reading style, the exact chords I use for tabs and windows.",
+      "A read-only follow view that still gives half the window to Petal's own terminal pane.",
+      "A viewer offering to quit a Claude running in my tmux (snapshot-gaps-board-outside-close-paleSky-1600.png).",
+      "Raw escape residue (strip-[31mok) shown in the reader's user bubble (snapshot-agents-panel-paleSky.png).",
+      "An update downloaded in the background without my asking (snapshot-update-pill.png)."
+    ],
+    "topAsk": "Give ⌘1–9 back to go-to-tab-N and move themes and reading styles off number keys, with a keybindings file to override or unbind anything."
+  },
+  "round2": {
+    "overall": "Petal now behaves like it respects a terminal: ⌘1–9 move between tabs, ⌘F finds inside 10,000 lines of scrollback, the font and spacing are mine to set, and the Network page tells me what leaves the machine. The companion story improved too, since closing an outside session now only stops following it and a petal:// URL can start a follow from my shell. What still grates is ⌥⌘N restyling the reader instead of switching windows, and no keybindings file to fix that myself. The tmux pane hint exists in code but I have not seen it on screen, and it is missing from the Waiting strip I look at most.",
+    "better": [
+      "Terminal find bar with match count and 10,000-line scrollback (snapshot-pu-terminal-find-nightPastel.png).",
+      "⌘1–8 go to tab N, ⌘9 last tab, themes on ⌃⌘1–4, ⌘J next waiting (shortcuts.ts).",
+      "Customize › Terminal: font fallback chain with a Nerd Font hint, line height, letter spacing, copy on select, ⌥-drag note (snapshot-pu-customize-terminal-paleSky.png).",
+      "Closing an outside session now defaults to 'Stop following', with quitting a separate link (snapshot-pu-stop-following-nightPastel.png).",
+      "Customize › Network lists each outbound call with trigger and off switch, including update checks (snapshot-pu-customize-network-paleSky.png)."
+    ],
+    "stillMissing": [
+      "⌥⌘1–6 still switch reading style, my window-switch chord, and there is no keybindings file to unbind it.",
+      "No capture of the tty and tmux pane on a Waiting row, and the Waiting strip does not show it at all.",
+      "No capture of follow-only mode; petal:// works only in packaged builds and is a URL, not a 'petal follow' command.",
+      "No 20-tab measurement of the WebGL change and no memory figure for Petal.",
+      "Update checks default on and autoDownload is still true once a check runs."
+    ],
+    "newFriction": [
+      "Customize now advertises reading styles on ⌥⌘1–6, widening the window-key collision from four keys to six (snapshot-pu-customize-terminal-paleSky.png).",
+      "The last terminal find match stays highlighted after the bar closes (snapshot-pu-waiting-strip-paleSky.png).",
+      "A failed petal:// follow pops a modal dialog over Petal instead of answering in the shell that ran it (follow-url.ts)."
+    ],
+    "topAsk": "Take reading styles off ⌥⌘1–6 (menu only, or ⌃⌥⌘N) and ship a small keybindings file so I can unbind anything Petal claims."
+  }
+}

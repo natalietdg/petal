@@ -1,0 +1,64 @@
+/* The file row under a reply that wrote or edited files, and the Read in Petal view. */
+.rf-row {
+  margin: 14px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--rule);
+  font: 14px/1.4 var(--ui-font);
+}
+.rf-head { margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+.rf-list { margin: 0; padding: 0; list-style: none; }
+.rf-file { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 3px 0; }
+.rf-name { flex: 1 1 16ch; min-width: 0; overflow-wrap: anywhere; font-family: var(--mono-font); font-size: 13px; }
+.rf-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.rf-button {
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--reader-fg);
+  font: 600 12px/1.4 var(--ui-font);
+  cursor: pointer;
+}
+.rf-button:hover { border-color: var(--next-ink); }
+.rf-button:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+.rf-put-back:not(:empty) { margin-top: 8px; }
+.rf-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.rf-note:empty { display: none; }
+.rf-copies { margin-top: 6px; }
+
+.rf-reader {
+  width: min(76ch, calc(100vw - 32px));
+  max-height: 86vh;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--reader-bg);
+  color: var(--reader-fg);
+}
+.rf-reader::backdrop { background: rgb(0 0 0 / 0.35); }
+.rf-reader-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--reader-bg);
+  font: 14px/1.4 var(--ui-font);
+}
+.rf-reader-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--mono-font); font-size: 13px; }
+.rf-reader-body { padding: 8px 24px 24px; }
+
+/* Put files back: one entry per file the reply changed, before vs now. */
+.rf-title { font-family: var(--ui-font); font-weight: 600; font-size: 14px; }
+.rf-put-back-view .rf-reader-body { font: 14px/1.4 var(--ui-font); }
+.rf-put-file { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.rf-put-file .rf-note { margin-top: 2px; }
+.rf-diff { margin-top: 6px; }
+.rf-diff summary { min-height: 24px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.rf-diff summary:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+.rf-diff pre { max-height: 40vh; overflow: auto; }
+.rf-foot { margin-top: 12px; }
+.rf-link { border-color: transparent; color: var(--muted); font-weight: 400; text-decoration: underline; }

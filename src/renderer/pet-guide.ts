@@ -19,8 +19,8 @@ import { DEFAULT_PETAL_STYLE, PETAL_STYLE_CHOICES } from '../shared/petal-style-
 import { TOKEN_TITLE } from '../shared/token-facts';
 import { tokenFacts } from './customize-start';
 import {
-  EXAMPLE_ASK, GUIDE_PETS, HELLO_EXAMPLE, WHATS_NEXT_LINE, IMPORT_LABELS, IMPORT_LIBRARY_DAYS, INSTALL_COMMAND, bubbleCopy, bubbleStep, cardCopy, cardCounter, importSaid, isCardStep, isEnded,
-  libraryConfirm, nextCard, personality, previousCard, resumeAt, stageToSave, STYLE_LABELS, STYLE_UNDONE, styleCost, styleUsedLine, typeClaudeHelp, type BubbleStep, type CardStep, type GuideFacts, type GuideStage, type GuideStep,
+  CALM_CHOICE, calmFromChoice, isCalm, type CalmSwitches, EXAMPLE_ASK, GUIDE_PETS, HELLO_EXAMPLE, WHATS_NEXT_LINE, IMPORT_LABELS, IMPORT_LIBRARY_DAYS, INSTALL_COMMAND, bubbleCopy, bubbleStep, cardCopy, cardCounter, importSaid, isCardStep, isEnded,
+  libraryConfirm, nextCard, personality, previousCard, resumeAt, stageToSave, STYLE_LABELS, STYLE_UNDONE, styleCost, styleUsedLine, TYPE_CLAUDE_LABELS, typeClaudeHelp, type BubbleStep, type CardStep, type GuideFacts, type GuideStage, type GuideStep,
 } from '../shared/pet-guide';
 
 const COPIED_MS = 1400;
@@ -55,6 +55,8 @@ let repliesAtStart = 0; // replies already there when the bubbles began, so a re
 let celebrateTimer: ReturnType<typeof setTimeout> | undefined;
 let past: PastSessionsSummary = { sessions: 0, projects: 0, newest: [] }; // History's count, read once the folder is allowed
 let buildLibrary = false; // the import card's checkbox
+let calmBefore: CalmSwitches = { stillMotion: false, easyReading: false, readerFirst: false }; // as setup found them
+let calmNow: CalmSwitches = calmBefore;
 let petalStyleOn = false; // a Petal reply style is already active, so the style card stays away
 let pickedStyle = DEFAULT_PETAL_STYLE; // the style card's pick
 let styleUsed: string | null = null; // Use this style worked: the card stays, with Undo, until Next
@@ -194,12 +196,35 @@ function cornerPreview(): HTMLElement {
 
 function sceneBody(): HTMLElement {
   borrowSceneStyles();
-  return radioGroup('Scene', 'pg-scenes', sceneChoices.map(([id, name]) => {
+  const box = el('div', 'pg-scene-body');
+  box.append(radioGroup('Scene', 'pg-scenes', sceneChoices.map(([id, name]) => {
     const tile = radio(scene === id, () => pickScene(id), 'pg-scene');
     tile.dataset.scene = id;
     tile.append(sceneThumb(id), el('span', 'pg-scene-name', name));
     return tile;
-  }));
+  })), calmChoice());
+  return box;
+}
+
+// Calm reading: Customize › Look's three calm switches in one tick; saving it applies them in every window.
+function calmChoice(): HTMLElement {
+  const label = el('label', 'pg-calm');
+  const tick = el('input');
+  tick.type = 'checkbox';
+  tick.checked = isCalm(calmNow);
+  const hint = el('span', 'pg-calm-hint', CALM_CHOICE.hint);
+  hint.id = 'pg-calm-hint';
+  tick.setAttribute('aria-describedby', hint.id);
+  tick.addEventListener('change', async () => {
+    const saved = await window.pastel.config.save({ calm: calmFromChoice(tick.checked, calmBefore) });
+    if (isIpcError(saved)) { tick.checked = isCalm(calmNow); return; }
+    calmNow = saved.calm;
+    tick.checked = isCalm(calmNow);
+  });
+  const text = el('span', 'pg-calm-text');
+  text.append(el('span', 'pg-calm-label', CALM_CHOICE.label), hint);
+  label.append(tick, text);
+  return label;
 }
 
 function consentBody(): HTMLElement {
@@ -403,9 +428,10 @@ function startBubbles(): BubbleStep {
 // ── The bubble ──
 
 // While she picks a folder in the session palette, the palette is the target, so no ring sits on Add Session.
+// The folder button lives in the bubble, so nothing points at the terminal until she chooses to type.
 const target = (s: BubbleStep): HTMLElement | null => ({
   'add-session': repos.isPickingSessionFolder() ? null : byId('add-session-button'),
-  'type-claude': byId('terminal-pane'),
+  'type-claude': offersFolderPick() ? null : byId('terminal-pane'),
   'claude-setup': byId('terminal-pane'),
   ask: byId('composer'),
   celebrate: null,
@@ -413,7 +439,7 @@ const target = (s: BubbleStep): HTMLElement | null => ({
 
 function bubbleBody(s: BubbleStep): { nodes: Node[]; focus: HTMLElement | null } {
   const claudeFound = getStarted.currentFacts().claudeInstalled;
-  const copy = bubbleCopy(s, words(), { claudeFound, folder, startedItself, pickingFolder: repos.isPickingSessionFolder() });
+  const copy = bubbleCopy(s, words(), { claudeFound, folder, startedItself, pickingFolder: repos.isPickingSessionFolder(), typingSelf });
   const name = el('p', 'pb-name');
   name.append(petPicture(cat, 'pb-face'), el('span', null, words().name));
   const nodes: Node[] = [name, el('p', 'pb-say', copy.say)];
@@ -421,7 +447,19 @@ function bubbleBody(s: BubbleStep): { nodes: Node[]; focus: HTMLElement | null }
   if (s === 'add-session' && !repos.isPickingSessionFolder()) nodes.push(followOffer.element(followedFromGuide)); // first page from a session she has
   const actions = el('div', 'pb-actions');
   let focus: HTMLElement | null = null;
-  if (s === 'type-claude' && typeClaudeHelp(claudeFound) === 'type' && !startedItself) {
+  if (s === 'type-claude' && offersFolderPick()) {
+    const pick = button(TYPE_CLAUDE_LABELS.pick, 'pb-pick', () => void pickFolder());
+    const typeSelf = button(TYPE_CLAUDE_LABELS.typeSelf, 'pb-type-self', () => {
+      typingSelf = true;
+      paintBubble(true);
+      bubble.querySelector<HTMLElement>('.pg-copy')?.focus({ preventScroll: true }); // the link she pressed is gone
+    });
+    const row = el('div', 'pb-actions pb-pick-row');
+    row.append(pick, typeSelf);
+    if (pickNote) nodes.push(el('p', 'pb-note pb-pick-note', pickNote));
+    nodes.push(row);
+    focus = pick;
+  } else if (s === 'type-claude' && typeClaudeHelp(claudeFound) === 'type' && !startedItself) {
     const chip = copyChip('claude', 'claude');
     nodes.push(chip);
     focus = chip.querySelector('button');
@@ -449,6 +487,22 @@ function bubbleBody(s: BubbleStep): { nodes: Node[]; focus: HTMLElement | null }
 
 // Found right after Add Session means claude was typed for her; found later via Check again means it wasn't.
 let startedItself = false;
+let typingSelf = false; // she chose "or type claude yourself": the command chip instead of the folder button
+let pickNote: string | null = null; // why the last folder pick started nothing
+function offersFolderPick(): boolean {
+  return typeClaudeHelp(getStarted.currentFacts().claudeInstalled) === 'type' && !startedItself && !typingSelf;
+}
+
+// The folder dialog, then Claude starts there in a new tab (the same path as Add Session's "Other folder…").
+async function pickFolder(): Promise<void> {
+  const tabId = tabs.active()?.id ?? tabs.ids()[0];
+  if (!tabId) return;
+  const result = await window.pastel.repos.start(tabId, { kind: 'pick' });
+  if (isIpcError(result)) pickNote = `Couldn’t start Claude: ${result.error}`;
+  else if ('note' in result) pickNote = result.note === 'No folder chosen.' ? null : result.note; // cancelling is not an error
+  else { pickNote = null; startedItself = true; }
+  paintBubble(true);
+}
 let shownBubble: BubbleStep | null = null;
 let shownKey = '';
 
@@ -456,7 +510,7 @@ let shownKey = '';
 function paintBubble(force = false): void {
   if (!step || isCardStep(step)) return;
   const s = step;
-  const key = `${s}|${getStarted.currentFacts().claudeInstalled}|${folder}|${cat}|${startedItself}|${repos.isPickingSessionFolder()}`;
+  const key = `${s}|${getStarted.currentFacts().claudeInstalled}|${folder}|${cat}|${startedItself}|${repos.isPickingSessionFolder()}|${typingSelf}|${pickNote}`;
   if (!force && key === shownKey) { place(); return; }
   const changedStep = s !== shownBubble || key.split('|')[1] !== shownKey.split('|')[1]; // a new step, or claude just found
   shownBubble = s;
@@ -580,6 +634,7 @@ function terminalFor(next: GuideStep | null): void {
 async function show(next: GuideStep): Promise<void> {
   const fromAddSession = step === 'add-session'; // a resumed type-claude never had claude typed for her
   if (next === 'type-claude') startedItself = fromAddSession && getStarted.currentFacts().claudeInstalled;
+  if (next !== step) pickNote = null;
   step = next;
   terminalFor(next);
   clearTimeout(celebrateTimer);
@@ -596,6 +651,7 @@ async function show(next: GuideStep): Promise<void> {
   if (overlays.isOpen('pet-guide') && !stepsUp()) { // a What's next card she opened stays up
     overlays.unlock('pet-guide');
     overlays.hide('pet-guide');
+    shownBubble = null; // hide() sent focus to the terminal, maybe after a resize already painted this bubble: it takes focus back
   }
   paintBubble(true);
   requestAnimationFrame(place); // the reader's pet settles back into her corner a frame after the cards close
@@ -646,7 +702,7 @@ function renderSteps(): void {
   pane.append(el('h1', 'pg-title', 'What’s next'), said, getStarted.checklist(), followOffer.element(closeSteps)); // a session she already has: the first page now
   const footer = el('footer', 'pg-footer');
   const actions = el('div', 'pg-actions');
-  const close = button('Close', 'pg-primary gs-close', closeSteps);
+  const close = button('Close', 'pg-secondary gs-close', closeSteps); // outlined: Show the steps is the one filled button
   // While the bubble runs it already shows the way; otherwise the pet can walk her through from the start.
   const more = step === null
     ? button(`Show me with ${words().name}`, 'pg-secondary pg-show-me', () => void restart())
@@ -654,7 +710,7 @@ function renderSteps(): void {
   actions.append(close, more);
   footer.append(actions);
   view.replaceChildren(pane, footer);
-  close.focus({ preventScroll: true });
+  (pane.querySelector<HTMLElement>('.gs-show-steps') ?? close).focus({ preventScroll: true });
   announce(`What’s next. ${WHATS_NEXT_LINE}`);
 }
 
@@ -705,6 +761,8 @@ async function loadState(): Promise<GuideStage | null> {
   scene = state.look.scene;
   sceneChoices = state.choices.scenes;
   petalStyleOn = petalStyleActive(state);
+  calmBefore = state.config.calm;
+  calmNow = calmBefore;
   return state.config.onboarding.step;
 }
 

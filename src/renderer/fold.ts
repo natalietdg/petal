@@ -97,3 +97,42 @@ export function foldSections(root: HTMLElement, key: string): void {
   bar.append(all);
   first.before(bar);
 }
+
+// Just the answer: headline, dek and Doing / Recommend / Next stay; the rest folds behind one button.
+// Off, replies render as they always have; replies she opened in full stay open across redraws.
+let answerOnly = false;
+export const isAnswerOnly = (): boolean => answerOnly;
+export const setAnswerOnly = (on: boolean): void => { answerOnly = on; };
+const answerOpened = new Set<string>();
+
+function answerParts(root: HTMLElement): Element[] {
+  const opening = root.querySelector(':scope > :not(.answer-missing)');
+  const head = opening?.matches('.story-head, p') ? opening : null; // no headline: the opening paragraph
+  return [...root.children].filter((node) => node === head || node.matches('.status-block'));
+}
+
+export function foldToAnswer(root: HTMLElement, key: string): void {
+  const kept = answerParts(root);
+  const folded = [...root.children].filter((node) => !kept.includes(node) && !node.matches('.fold-bar, .answer-missing'));
+  if (!kept.length || !folded.length) return; // nothing to lead with, or nothing to fold
+  kept.push(...root.querySelectorAll(':scope > .answer-missing'));
+  for (const part of kept) part.classList.add('answer-part');
+  const more = el('button', 'answer-more');
+  more.type = 'button';
+  const paint = (open: boolean) => {
+    root.classList.toggle('answer-open', open);
+    more.textContent = open ? 'Show just the answer' : 'Show the full reply';
+    more.setAttribute('aria-expanded', String(open));
+  };
+  more.addEventListener('click', () => {
+    const open = !answerOpened.delete(key);
+    if (open) answerOpened.add(key);
+    if (answerOpened.size > MAX_REMEMBERED) answerOpened.delete(answerOpened.values().next().value ?? key);
+    paint(open);
+  });
+  paint(answerOpened.has(key));
+  const bar = el('div', 'answer-more-bar answer-part');
+  bar.append(more);
+  root.classList.add('answer-fold');
+  root.append(bar);
+}

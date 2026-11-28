@@ -96,6 +96,9 @@ export function exactMatchIndex(items: SlashItem[], rawQuery: string): number {
   return query ? items.findIndex((item) => item.name.toLowerCase() === query) : -1;
 }
 
+// She typed the whole command already, so Enter sends it as Claude Code's own prompt does, instead of only filling it in.
+export const typedInFull = (item: SlashItem, rawQuery: string): boolean => item.insert.trimEnd() === `/${rawQuery}`;
+
 // The "/word" she is typing at the very start of the box, while the caret is still inside it; else null.
 export function slashQuery(value: string, caret: number): string | null {
   if (!value.startsWith('/')) return null;

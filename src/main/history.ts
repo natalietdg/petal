@@ -9,6 +9,7 @@ import { SESSION_ID } from './session-id';
 import type { TranscriptEntry } from './transcript-entry';
 import { historyFixture, isSnapshotRun } from './snapshot-mode';
 import { allowedClaudeHome, claudeFolderAllowed } from './claude-folder';
+import { repoName } from './repo-label';
 
 const WINDOW_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,11 +32,15 @@ export interface SessionRecord {
   messagesExact: boolean; // big logs are only sampled, so the count is a lower bound
   prompts?: number; // her own prompts, a lower bound on big logs; fixtures leave it out
   headless?: boolean; // a `claude -p` run: hidden in History unless she shows all, nested under its parent
+  repo?: string | null; // the git repo's name for cwd (a worktree's main repo), else the folder's name
+  branch?: string | null; // the newest gitBranch Claude Code logged
 }
 
 export interface ListedSession extends SessionRecord {
   shortCwd: string;
   live: boolean;
+  repo: string | null;
+  branch: string | null;
 }
 
 const cache = new Map<string, { mtimeMs: number; size: number; record: SessionRecord }>();
@@ -66,6 +71,8 @@ const isMessage = (e: TranscriptEntry) => (e.type === 'user' || e.type === 'assi
 const lastAiTitle = (entries: TranscriptEntry[]) => entries.filter((e) => e.type === 'ai-title' && e.aiTitle).at(-1)?.aiTitle;
 const firstAiTitle = (entries: TranscriptEntry[]) => entries.find((e) => e.type === 'ai-title' && e.aiTitle)?.aiTitle;
 const lastCustomTitle = (entries: TranscriptEntry[]) => entries.filter((e) => e.type === 'custom-title' && e.customTitle).at(-1)?.customTitle;
+const lastBranch = (entries: TranscriptEntry[]): string | undefined =>
+  entries.map((e) => e.gitBranch).filter((b): b is string => typeof b === 'string' && b !== '' && b !== 'HEAD').at(-1);
 
 // A window cut inside one huge line parses to nothing, which once dropped the whole session; read more until a message shows.
 function readUntilMessage(read: typeof readHead, file: string, bytes: number): JsonlSlice {
@@ -104,6 +111,8 @@ function buildRecord(file: string, stat: fs.Stats): SessionRecord {
     messagesExact: head.covered,
     prompts: promptCount(head.covered ? head.entries : [...head.entries, ...tail.entries]),
     headless: head.entries.some((e) => e.entrypoint === 'sdk-cli'),
+    repo: typeof cwd === 'string' ? repoName(cwd) : null,
+    branch: lastBranch(tail.entries) ?? lastBranch(head.entries) ?? null,
   };
 }
 
@@ -148,9 +157,21 @@ function listed(found: (SessionRecord | null)[], { addFixtures }: { addFixtures:
   if (isSnapshotRun()) historyFixture.live.forEach((id) => live.add(id));
   const records = found.filter((record): record is SessionRecord => Boolean(record && (record.title || record.messages)));
   return [...(addFixtures ? fixtures() : []), ...records]
-    .map((record) => ({ ...record, shortCwd: shortCwd(record.cwd), live: live.has(record.sessionId) }))
+    .map((record) => ({
+      ...record,
+      shortCwd: shortCwd(record.cwd),
+      live: live.has(record.sessionId),
+      repo: record.repo !== undefined ? record.repo : repoName(record.cwd), // fixtures leave it out
+      branch: record.branch ?? null,
+    }))
     .sort((a, b) => b.lastAt - a.lastAt);
 }
+
+const PICK_UP_MAX = 3;
+
+// Launch's "Pick up where you left off": the newest sessions she can reopen, none running now, no headless runs.
+export const pickUpSessions = <T extends Pick<ListedSession, 'live' | 'headless' | 'cwd'>>(sessions: readonly T[], max = PICK_UP_MAX): T[] =>
+  sessions.filter((s) => !s.live && !s.headless && s.cwd).slice(0, max);
 
 export interface PastSessionsSummary {
   sessions: number;

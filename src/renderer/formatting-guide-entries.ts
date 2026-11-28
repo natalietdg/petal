@@ -33,7 +33,7 @@ export const SHAPE_ENTRIES: readonly ShapeEntry[] = [
   { id: 'highlight', name: 'Highlight', use: 'The single most important phrase.', markdown: 'Keep ==this one line== in mind.', expects: ['mark'] },
   { id: 'code', name: 'Inline code', use: 'Every file, command, flag and identifier, exactly as typed.', markdown: 'Run `npm test` first.', expects: ['p > code'] },
   { id: 'links', name: 'Links', use: 'A named link keeps its words; a bare URL shows a short label.', markdown: 'See [the PR](https://github.com/acme/petal/pull/12) or https://github.com/acme/petal/pull/12', expects: ['a[href]:not(.bare-link)', 'a.bare-link[title]'] },
-  { id: 'table', name: 'Table and caption', use: 'Parallel facts side by side; an italic line under it is the caption.', markdown: '| Setting | Default |\n|---|---|\n| Model | haiku |\n\n*Table 1. Organizer defaults.*', expects: ['table th', 'table td', 'table + p > em:only-child'] },
+  { id: 'table', name: 'Table and caption', use: 'Parallel facts side by side; an italic line under it is the caption.', markdown: '| Setting | Default |\n|---|---|\n| Model | haiku |\n\n*Table 1. Organizer defaults.*', expects: ['table th', 'table td', '.table-scroll + p > em:only-child'] },
   { id: 'code-block', name: 'Code block', use: 'Code, logs and traces, as typed.', markdown: '```\nnpm test -- --run\n```', expects: ['pre > code'] },
   { id: 'figure', name: 'Figure and caption', use: 'A mermaid diagram when three or more parts relate.', markdown: '```mermaid\nflowchart LR\n  A[Prompt] --> B[Reply]\n```\n\n*Figure 1. One turn.*', expects: ['figure.diagram svg', 'figure.diagram + p > em:only-child'] },
   { id: 'open-threads', name: 'Open threads', use: 'Questions left open, each with its check. Click a card to ask it next.', markdown: '## Open threads\n\n- Does the cache expire? *Check: read `cache.ts`.*', expects: ['section.threads-section', 'h2.threads-heading', 'ul.threads > li.thread', 'button.thread-card', '.thread-question', '.thread-check', '.thread-check-label', '.thread-ask'] },
@@ -97,7 +97,8 @@ export const LIFESTYLE_EXPECT: readonly [string, string | null, string, string][
 
 // Everything else in a reply (Newspaper, Editorial, Print): drawn in the look's ink and paper only (text, muted, rule colours), never an accent.
 export const NEUTRAL_PROBES: readonly string[] = [
-  '#reader-status', '.reader-you', '.prompt-pasted', '.prompt-pasted-label', '.prompt-typed', '#reader-head .status-strip .status-chip', '#reader-head .status-strip .status-text',
+  // The header strip never shows beside a reply that carries its own lines (status-strip.ts), so it has no probe here; it shares .status-chip's colours.
+  '#reader-status', '.reader-you', '.prompt-pasted', '.prompt-pasted-label', '.prompt-typed',
   '.status-block', '.status-chip', '.status-text',
   '.story-head', '.headline', '.headline + p', '.lede',
   '.story-section:not(.back)', '.story-section:not(.back) > h2',

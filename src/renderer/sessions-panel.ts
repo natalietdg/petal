@@ -2,14 +2,16 @@
 // this puts the limit banner and Recently closed on the Board and runs the sessions tick others ride.
 import * as overlays from './overlays';
 import * as repos from './repos';
+import * as tabs from './tabs';
 import { byId, el, isIpcError } from './dom';
 import { sessionNameEl } from './session-name';
 import { sessionLabelText } from '../shared/session-label';
 import type { SessionRow, SubagentRow } from '../main/sessions-monitor';
 import { childAgentId, type ChildRow } from '../shared/subsessions';
 import type { ClosedSession } from '../main/closed-store';
-import { closeNote, sessionsPillText, type SessionsView } from '../shared/ipc';
-import { limitReached, limitText, overLimit } from '../shared/session-limit';
+import { closeNote, sessionsPillText, sessionsPillTitle, type SessionsView } from '../shared/ipc';
+import { LIMIT_SETTING_HINT, limitReached, limitText, overLimit } from '../shared/session-limit';
+import { mergeLive, sessionTally } from '../shared/sessions-board';
 
 const OPEN_REFRESH_MS = 2000;
 const COLLAPSED_REFRESH_MS = 5000;
@@ -53,19 +55,56 @@ export function sinceText(ms: number | null, verb = ''): string {
 
 
 let pillShown = '';
+let lastView: SessionsView | null = null;
+
+// Outside sessions she stopped following: off the Board and out of the counts, Petal-side only, until Petal restarts.
+const hiddenOutside = new Set<string>();
+export const hiddenIds = (): ReadonlySet<string> => hiddenOutside;
+export const HIDDEN_EVENT = 'petal:hidden-changed';
+// Main drops them from the badge and notifications; waiting.ts drops them from the lane, strip and ⌘J.
+function hiddenChanged(): void {
+  repaintPill();
+  window.pastel.waiting.hide([...hiddenOutside]);
+  window.dispatchEvent(new Event(HIDDEN_EVENT));
+}
+export function hideOutside(sessionId: string): void { hiddenOutside.add(sessionId); hiddenChanged(); }
+export function showHidden(): void { hiddenOutside.clear(); hiddenChanged(); }
+
+// Waiting on her, from waiting.ts; registered by the Board, since waiting.ts imports this file.
+let isWaiting: (sessionId: string) => boolean = () => false;
+export function useWaiting(waitingOf: (sessionId: string) => boolean): void { isWaiting = waitingOf; repaintPill(); }
+
+// This window's tabs with a live Claude, the same ones the Board shows as "this window".
+function tabSessions(): { sessionId: string; busy: boolean }[] {
+  return tabs.ids().flatMap((id) => {
+    const update = tabs.get(id)?.update;
+    return update?.sessionId && update.state === 'live' ? [{ sessionId: update.sessionId, busy: update.busy }] : [];
+  });
+}
+
+// The pill's and the Board's one count: live tabs here plus main's live sessions, less the ones she stopped following.
+export function tally(view: SessionsView | null = lastView): { total: number; waiting: number; busy: number; agents: number } {
+  const counted = sessionTally(mergeLive(tabSessions(), view?.live ?? [], hiddenOutside), isWaiting);
+  return { ...counted, agents: view?.counts.agents ?? 0 };
+}
 
 // Rebuilt only when its text changes: a rebuild restarts the busy dot's pulse and repaints the header.
 function renderPill(view: SessionsView): void {
-  const { counts, maxOpen } = view;
-  const over = overLimit(view);
-  const shown = JSON.stringify([sessionsPillText(counts), counts.busy > 0, over, maxOpen]);
+  const counts = tally(view);
+  const over = overLimit({ counts, maxOpen: view.maxOpen });
+  const text = sessionsPillText(counts);
+  const detail = sessionsPillTitle(counts, view.maxOpen);
+  const shown = JSON.stringify([text, detail, counts.busy > 0, over]);
   if (shown === pillShown) return;
   pillShown = shown;
   pill.classList.toggle('has-busy', counts.busy > 0);
   pill.classList.toggle('over-limit', over);
-  pill.replaceChildren(el('span', 'dot'), el('span', '', sessionsPillText(counts)));
-  if (over) pill.append(el('span', 'pill-limit', `your limit is ${maxOpen}`));
+  pill.replaceChildren(el('span', 'dot'), el('span', '', text));
+  pill.title = over ? `${detail}\n${limitText(counts.total, view.maxOpen)}. ${LIMIT_SETTING_HINT}` : detail;
 }
+
+// Waiting or a tab changed between ticks: the pill follows at once.
+export function repaintPill(): void { if (lastView) renderPill(lastView); }
 
 function textButton(label: string, className: string, onClick: () => unknown): HTMLButtonElement {
   const b = el('button', className, label);
@@ -174,7 +213,7 @@ export function agentList(sessionId: string, agents: SubagentRow[], children: re
 function limitBanner(view: SessionsView, rows: SessionRow[]): HTMLDivElement {
   const banner = el('div', 'sessions-limit');
   banner.setAttribute('role', 'status');
-  banner.append(el('p', 'sessions-limit-text', limitText(view.counts.total, view.maxOpen)));
+  banner.append(el('p', 'sessions-limit-text', limitText(tally(view).total, view.maxOpen)), el('p', 'sessions-limit-hint', LIMIT_SETTING_HINT));
   if (addBlocked) banner.append(el('p', 'sessions-limit-hint sessions-add-blocked', 'Close one to add a session.'));
   const oldest = rows.find((r) => r.sessionId === view.oldestIdleId);
   if (!oldest) {
@@ -219,7 +258,7 @@ function renderClosed(entry: ClosedSession): HTMLLIElement {
 
 function renderPanel(view: SessionsView): void {
   const rows = view.rows ?? [];
-  const showLimit = (addBlocked && limitReached(view)) || overLimit(view);
+  const showLimit = (addBlocked && limitReached(view)) || overLimit({ counts: tally(view), maxOpen: view.maxOpen });
   panel.replaceChildren(...(showLimit ? [limitBanner(view, rows)] : []));
   const closed = el('ul', 'session-list closed-list');
   closed.append(...(view.closed ?? []).map(renderClosed));
@@ -234,6 +273,7 @@ export async function refresh(auto = false): Promise<void> {
     pill.replaceChildren(el('span', 'dot'), el('span', '', 'Sessions · unavailable'));
     if (boardOpen) panel.replaceChildren(el('p', 'sessions-heading', `Couldn’t read Claude sessions: ${result.error}`));
   } else {
+    lastView = result;
     renderPill(result);
     if (boardOpen && result.rows && !(auto && confirming)) renderPanel(result);
     for (const listener of viewListeners) listener(result);
@@ -268,7 +308,8 @@ export function setOpen(open: boolean): void {
 
 // The one limit check for every path that starts a Claude: the limit note, or null when there's room.
 export async function sessionLimitNote(): Promise<string | null> {
-  return limitReached(await window.pastel.getSessions({ detailed: false, expandedIds: [] }));
+  const view = await window.pastel.getSessions({ detailed: false, expandedIds: [] });
+  return isIpcError(view) ? null : limitReached({ counts: tally(view), maxOpen: view.maxOpen }); // an unreadable count never blocks her
 }
 
 // New-tab paths (Add Session, ⌘T, +): at her limit, open the Board with the note and report no room.

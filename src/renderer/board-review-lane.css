@@ -1,0 +1,19 @@
+/* Board's Ready to review lane: under the cards, one row per finished branch, its diff opening in place. */
+.board-review { margin: 28px 0 0; }
+.board-review[hidden] { display: none; }
+.board-review-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.board-review-item { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 14px; }
+.board-review-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
+.board-review-name { font-weight: 600; }
+.board-review-branch { font: 13px var(--mono-font, ui-monospace, monospace); color: var(--muted); overflow-wrap: anywhere; }
+.board-review-summary, .board-review-why { margin: 0; font-size: 13px; color: var(--muted); }
+.board-review-files { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; font: 13px var(--mono-font, ui-monospace, monospace); }
+.board-review-file { display: flex; gap: 10px; min-width: 0; }
+.board-review-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-review-count, .board-review-more { color: var(--muted); }
+.board-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.board-review-actions .session-link { min-height: 24px; }
+.board-review-tick { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: 13px; cursor: pointer; }
+.board-review-tick input { width: 16px; height: 16px; margin: 0; }
+.board-review-tick input:focus-visible, .board-review-actions .session-link:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+.board-review-diff { max-height: 70vh; overflow: auto; margin: 4px 0 0; padding: 0 4px; border-top: 1px solid var(--rule); }

@@ -58,6 +58,10 @@
 /* ---- "Claude needs you": in the reader under the newest reply, and on the session's Board card. */
 .distill-card { margin: 18px 0 6px; padding: 12px 14px; border: 1px solid var(--decide-ink); border-radius: 12px; background: var(--decide-wash); color: var(--reader-fg); font: 15px/1.45 var(--ui-font); }
 .distill-card.is-board { margin: 6px 0 0; padding: 8px 10px; font-size: 13px; }
+/* Scrolled to, it lands clear of the sticky header instead of half under it. */
+.distill-card { scroll-margin-block: 24px; }
+/* The card asks it already (reader.ts): the same question's open-thread card steps aside. */
+.prose li.thread[hidden] { display: none; }
 .distill-card-title { margin: 0; overflow-wrap: anywhere; }
 .distill-card-label { color: var(--decide-ink); font-weight: 700; }
 .distill-card-asks { margin: 6px 0 0; padding-left: 20px; font-size: 0.93em; }

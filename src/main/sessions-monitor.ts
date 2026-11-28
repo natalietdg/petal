@@ -54,6 +54,7 @@ export interface SessionRow {
 
 export interface SessionsSnapshot {
   counts: SessionCounts;
+  live: { sessionId: string; busy: boolean }[]; // every counted session, so the pill and Board merge the same set
   rows?: SessionRow[];
   orphans?: ChildRow[]; // live headless runs with no live parent: Board's "Headless runs"
 }
@@ -204,10 +205,11 @@ export function snapshot(
   const { top, childrenOf, orphans } = group(sessions, known);
   sessions = top; // headless runs are agents of their parent, never sessions of their own
   const busy = sessions.filter((s) => s.status === 'busy').length;
+  const live = sessions.map((s) => ({ sessionId: s.sessionId, busy: s.status === 'busy' }));
   if (!detailed) {
     const children = sessions.reduce((sum, s) => sum + (childrenOf.get(s.sessionId) ?? []).filter((l) => liveById.has(l.childId)).length, 0);
     const agents = children + sessions.reduce((sum, s) => sum + activeSubagentFiles(subagentsDirOf(s)).length, 0);
-    return { counts: { total: sessions.length, busy, agents } };
+    return { counts: { total: sessions.length, busy, agents }, live };
   }
 
   const expanded = new Set(expandedIds);
@@ -233,5 +235,5 @@ export function snapshot(
   pruneCache(seen);
   const agents = rows.reduce((sum, row) => sum + row.subagents.length + row.children.length, 0);
   const orphanRows = childRows(orphans.map((s) => ({ childId: s.sessionId, parentId: '', cwd: s.cwd, name: nameOf(s), at: now })), liveById, now);
-  return { counts: { total: sessions.length, busy, agents }, rows, orphans: orphanRows };
+  return { counts: { total: sessions.length, busy, agents }, live, rows, orphans: orphanRows };
 }

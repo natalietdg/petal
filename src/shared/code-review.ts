@@ -1,5 +1,6 @@
 // Code review: the functions each Claude turn changed, and a reviewer's answer to "why is it written like this".
 // Pure shapes and checks shared by main and the renderer; main/code-review-*.ts reads logs and runs the reviewer.
+import type { ReplyFile } from './reply-files';
 
 export type CardKind = 'function' | 'module' | 'hunk';
 
@@ -53,6 +54,7 @@ export interface TurnSummary {
   at: string | null;
   functions: number;
   agents: SubagentChanges[]; // subagents launched in this turn that changed code
+  files?: ReplyFile[]; // the files this turn wrote or edited, for the reply's file row
 }
 
 export interface SessionSummary {

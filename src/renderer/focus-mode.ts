@@ -58,10 +58,12 @@ export function setLevel(next: FocusLevel, persist = true): void {
 export const toggleLevel = (target: FocusLevel): void => setLevel(level() === target ? 'normal' : target);
 export const onChange = (listener: (on: boolean) => void): void => { listeners.add(listener); };
 
-// Reads the saved headers level again; runs at startup.
+// Reads the saved headers level again; runs at startup. Reader-first (Customize › Look) opens on only the reply.
 export async function restore(): Promise<void> {
   const result = await window.pastel.config.get();
-  if (!isIpcError(result) && !isOn()) setLevel(result.config.reader.headersMinimised ? 'headers' : 'normal', false);
+  if (isIpcError(result) || isOn()) return;
+  if (result.config.calm.readerFirst) setLevel('focus', false);
+  else setLevel(result.config.reader.headersMinimised ? 'headers' : 'normal', false);
 }
 
 headersButton.addEventListener('click', () => toggleLevel('headers'));

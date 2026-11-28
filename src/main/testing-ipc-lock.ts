@@ -1,6 +1,7 @@
 // Testing IPC for the test lock, per project: its manifest in ~/.petal, and the one hook entry in ~/.claude/settings.json.
 import { handle } from './ipc';
-import { dismissRestored, resolveUnconfirmed, setLock } from './test-lock';
+import { SUITE_FILE, dismissRestored, resolveUnconfirmed, setLock } from './test-lock';
+import { resolveStageQuestion } from './repo-suite-store';
 import type { TestingIpcContext } from './testing-ipc-context';
 
 export function registerLockIpc({ rootTarget, projectTarget, lockClaudeDir }: TestingIpcContext): void {
@@ -18,11 +19,11 @@ export function registerLockIpc({ rootTarget, projectTarget, lockClaudeDir }: Te
     return { ok: true };
   });
 
-  // Her Keep or Restore for a locked test changed outside Claude.
+  // Her Keep or Restore for a locked test, runner config or suite stage that changed in a way that needs her.
   handle('testing:lock-resolve', async (event, { tabId, root: picked, path: rel, keep }) => {
     const target = await projectTarget(event.sender.id, tabId, picked);
     if ('note' in target) return target;
-    const problem = resolveUnconfirmed(target.root, String(rel), keep === true);
+    const problem = rel === SUITE_FILE ? resolveStageQuestion(target.root, keep === true) : resolveUnconfirmed(target.root, String(rel), keep === true);
     return problem ? { note: problem } : { ok: true };
   });
 }

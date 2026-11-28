@@ -1,0 +1,178 @@
+{
+  "persona": "Overloaded multitasker",
+  "slug": "overloaded-multitasker",
+  "who": "A developer running seven Claude Code sessions across three repos who is interrupted every few minutes.",
+  "summary": "They need Petal to say what to do first and to put them back exactly where they were after every switch. Anything that adds a competing signal or loses their place costs more than it saves.",
+  "findings": {
+    "lookingFor": [],
+    "frictions": [
+      {
+        "text": "What to do first is clear only on the Waiting view.",
+        "sources": []
+      },
+      {
+        "text": "Every switch loses the ask and the scroll position.",
+        "sources": []
+      },
+      {
+        "text": "The away recap only shows after 20 minutes away.",
+        "sources": []
+      }
+    ],
+    "expectations": [],
+    "intuitive": [],
+    "notIntuitive": [
+      {
+        "text": "Three competing \"next\" signals in the reader.",
+        "sources": []
+      },
+      {
+        "text": "No needs-you mark on tabs.",
+        "sources": []
+      },
+      {
+        "text": "Tabs truncate at 800px wide.",
+        "sources": []
+      },
+      {
+        "text": "\"31 open\" does not match the tabs they can see.",
+        "sources": []
+      }
+    ],
+    "smart": [],
+    "notSmart": [],
+    "improvements": [
+      {
+        "text": "Open on Waiting.",
+        "sources": []
+      },
+      {
+        "text": "A needs-you mark on tabs.",
+        "sources": []
+      },
+      {
+        "text": "The last ask on the tab and as the headline.",
+        "sources": []
+      },
+      {
+        "text": "One \"Your move\".",
+        "sources": []
+      },
+      {
+        "text": "A \"you were here\" marker plus scroll restore.",
+        "sources": []
+      },
+      {
+        "text": "A \"Back in A\" return card after 2 minutes or more away.",
+        "sources": []
+      },
+      {
+        "text": "A my-decisions log.",
+        "sources": []
+      }
+    ]
+  },
+  "sources": [],
+  "scenarios": [
+    {
+      "id": "overloaded-multitasker-01",
+      "title": "What do I do first?",
+      "situation": "Seven sessions run across three repos. She comes back from a call and has a few seconds to pick the one job that matters.",
+      "job": "When I come back to seven sessions, I want one clear first job, so I can start in seconds.",
+      "feature": "Board · Waiting",
+      "works": "The Waiting view ranks what needs her.",
+      "lacks": "It is clear only on the Waiting view; Petal does not open there.",
+      "fix": "Open on Waiting.",
+      "severity": "high",
+      "sources": [],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "resolved",
+          "notes": "Board only: first job in 10s: yes.",
+          "captures": []
+        }
+      ]
+    },
+    {
+      "id": "overloaded-multitasker-02",
+      "title": "Which tab needs me?",
+      "situation": "She glances at the tab bar between interruptions to see which session is blocked on her.",
+      "job": "When I glance at my tabs, I want to see which one needs me, so I can go straight there.",
+      "feature": "Tabs",
+      "works": "Tabs show each session's name.",
+      "lacks": "No needs-you mark on tabs, and tabs truncate at 800px. \"31 open\" does not match the tabs she sees.",
+      "fix": "A needs-you mark on tabs, with the last ask on the tab.",
+      "severity": "high",
+      "sources": [],
+      "test": [
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "Sessions and switching: partly.",
+          "captures": []
+        }
+      ]
+    },
+    {
+      "id": "overloaded-multitasker-03",
+      "title": "Three next signals, one me",
+      "situation": "The reader shows more than one \"next\" at once and she cannot tell which one is hers.",
+      "job": "When I open a reply, I want one \"Your move\", so I don't weigh three signals.",
+      "feature": "Reader",
+      "works": "The reader shows the latest reply with its callouts.",
+      "lacks": "There are three competing \"next\" signals in the reader.",
+      "fix": "One \"Your move\", with the last ask as the headline.",
+      "severity": "medium",
+      "sources": [],
+      "test": [
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "Sessions and switching: partly.",
+          "captures": []
+        }
+      ]
+    },
+    {
+      "id": "overloaded-multitasker-04",
+      "title": "Lost my place after a switch",
+      "situation": "She switches to answer a question in another session and comes back to the top of the reply.",
+      "job": "When I switch back, I want the ask and my place kept, so I don't reread.",
+      "feature": "Reader",
+      "works": "Each tab keeps its own session.",
+      "lacks": "Every switch loses the ask and the scroll position.",
+      "fix": "A \"you were here\" marker plus scroll restore.",
+      "severity": "high",
+      "sources": [],
+      "test": [
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "Sessions and switching: partly.",
+          "captures": []
+        }
+      ]
+    },
+    {
+      "id": "overloaded-multitasker-05",
+      "title": "Back after five minutes",
+      "situation": "A short interruption pulls her away for five minutes; nothing tells her what moved.",
+      "job": "When I come back after a few minutes, I want a short recap, so I can pick up without hunting.",
+      "feature": "While you were away card",
+      "works": "A recap shows after a long absence.",
+      "lacks": "The away recap only shows after 20 minutes.",
+      "fix": "A \"Back in A\" return card after 2 minutes or more, plus a my-decisions log.",
+      "severity": "medium",
+      "sources": [],
+      "test": [
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "Sessions and switching: partly.",
+          "captures": []
+        }
+      ]
+    }
+  ]
+}

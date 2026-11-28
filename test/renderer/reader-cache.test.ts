@@ -49,12 +49,14 @@ describe('reader: incremental render', () => {
     expect(document.querySelector('[data-reply-id="r2"] .prose')).toBe(before);
   });
 
-  it('shows the asking line without re-parsing any reply', () => {
+  it('shows the asking line without re-parsing any reply, only for an ask no dock card shows', () => {
     reader.update(shown([reply('a2', 'Newest.'), reply('a1', 'Earlier.')]));
     render.mockClear();
-    reader.setAsking('question');
+    reader.setAsking('question'); // the dock's question card is the one voice: no pink line
     expect(render).not.toHaveBeenCalled();
-    expect(document.querySelector('#latest .reader-asking')?.textContent).toBe('Claude is asking you something · answer below');
+    expect(document.querySelector('#latest .reader-asking')).toBeNull();
+    reader.setAsking('terminal');
+    expect(document.querySelector('#latest .reader-asking')?.textContent).toBe('Claude is asking in the terminal');
     reader.setAsking(null);
     expect(document.querySelector('#latest .reader-asking')).toBeNull();
   });

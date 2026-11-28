@@ -104,7 +104,8 @@ function scenarioList(scenarios: readonly CriteriaItem[], handlers: ScenarioHand
     run.disabled = why !== null;
     run.title = why ?? 'Runs only this scenario’s tests';
     run.addEventListener('click', () => handlers.run(s.name));
-    row.append(statusPill(s.status), el('span', 'tst-crit-name', s.name), ...tags(s), el('span', 'tst-crit-meta', metaLine(s, [tests])), run);
+    const pill = s.tests.length ? statusPill(s.status) : statusPill('untested', 'No test yet'); // a scenario with no test is never PASS
+    row.append(pill, el('span', 'tst-crit-name', s.name), ...tags(s), el('span', 'tst-crit-meta', metaLine(s, [tests])), run);
     list.append(row);
   }
   return list;
@@ -219,7 +220,7 @@ export function criteriaPanel(model: CriteriaModel, handlers: ManualHandlers & S
     return box;
   }
   const missing = untested(criteria).length;
-  const passing = criteria.scenarios.filter((s) => s.status === 'pass').length;
+  const passing = criteria.scenarios.filter((s) => s.status === 'pass' && s.tests.length).length; // no test, no pass
   box.append(el('h3', 'tst-sub', `Scenarios · ${passing}/${criteria.scenarios.length} pass`));
   if (criteria.scenarios.length) box.append(el('p', `tst-coverage${missing ? ' is-gap' : ''}`, missing ? `${plural(missing, 'scenario')} with no test` : 'Every scenario has a test'), scenarioList(criteria.scenarios, handlers));
   if (criteria.manual.length) {

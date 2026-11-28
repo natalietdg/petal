@@ -4,6 +4,17 @@ The terminal stays. The reply becomes a page.
 
 Petal is a reader for Claude Code: Claude runs in a normal terminal, and each reply opens as a page you can read. Electron + TypeScript, macOS.
 
+## Follow from your own terminal
+
+Keep Claude in Ghostty, iTerm or tmux and let Petal render it. From the folder Claude runs in:
+
+```sh
+open "petal://follow?cwd=$PWD"                  # follow this folder's live session, read-only
+open "petal://follow?cwd=$PWD&terminal=hide"    # same, with Petal's terminal pane hidden while you follow
+```
+
+Stop following puts the terminal pane back. Needs the installed app (the link is registered by the packaged build) and reading your Claude folder turned on.
+
 ## Build
 
 Use Node 22 (`.nvmrc`); electron-builder fails under Node 18.

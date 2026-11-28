@@ -1,0 +1,329 @@
+{
+  "persona": "Non-dev Claude users",
+  "slug": "non-devs",
+  "who": "PMs, designers, writers, analysts and founders who use Claude Code for research, docs, data, planning and small automations, and who find the terminal intimidating.",
+  "summary": "They want Claude Code's agent power (it reads their folder, remembers context, makes real files) without having to think like a developer. They want to see what Claude made as a readable document, understand what it is about to do before they say yes, have a way back when it goes wrong, and get the output into Docs, Slack or email without it breaking. Pets and scenes matter less to them than safety and finished artifacts.",
+  "findings": {
+    "lookingFor": [
+      {"text": "Agent-style work on their own files (research briefs, PRDs, analysis) that persists across days, which chat in the browser does not give them.", "sources": [12, 20, 7]},
+      {"text": "A way into Claude Code that does not start with a blinking cursor; many pick Cowork or the desktop app purely to avoid the terminal.", "sources": [11, 10, 1]},
+      {"text": "To see what Claude produced as a finished document, the way a writer reviews a draft, not as raw markdown.", "sources": [4, 20]},
+      {"text": "Visual review of changes in familiar terms, such as tracked changes they can accept or reject.", "sources": [15]}
+    ],
+    "frictions": [
+      {"text": "The terminal itself is the first and biggest barrier; people freeze before they start.", "sources": [10, 6, 17, 14]},
+      {"text": "Install and setup steps assume developer knowledge; a non-dev author needed her developer husband to get going.", "sources": [2, 17]},
+      {"text": "Permission prompts show raw commands they cannot judge, and they arrive so often that people hover by the terminal to approve them.", "sources": [3, 9, 19]},
+      {"text": "No undo: one misread instruction can delete or overwrite files, and non-devs do not know how to recover.", "sources": [9, 8, 14]},
+      {"text": "Output lives as markdown with symbols, and pasting it into Docs, Word or email breaks the formatting.", "sources": [4, 18]},
+      {"text": "Cost and usage limits are opaque and a source of anxiety.", "sources": [13]}
+    ],
+    "expectations": [
+      {"text": "A folder-scoped workspace they pick explicitly, like Cowork's granted folders, rather than whatever directory a shell happens to be in.", "sources": [8, 10, 11]},
+      {"text": "A file view: they expect to see the folder and the documents Claude wrote, which the terminal hides.", "sources": [4, 16]},
+      {"text": "Plain-language checkpoints before risky actions, and an explicit way to say no.", "sources": [9, 19]},
+      {"text": "Asynchronous work: start a job, leave, come back to a result, not babysit each step.", "sources": [1, 3]}
+    ],
+    "intuitive": [
+      {"text": "Chatting in plain English once Claude is running; the conversation becomes the interface.", "sources": [16]},
+      {"text": "Tracked-changes style diffs and approve/reject buttons map onto Word habits they already have.", "sources": [15]},
+      {"text": "Plain markdown memory files they can open and read when curious.", "sources": [11]}
+    ],
+    "notIntuitive": [
+      {"text": "The name and the developer framing signal the product is not for them.", "sources": [7]},
+      {"text": "Terminal commands, folders as working directories and PATH-style setup.", "sources": [14, 2]},
+      {"text": "The async model: they have to unlearn waiting on each reply.", "sources": [1]},
+      {"text": "Raw markdown symbols in replies and files.", "sources": [4]}
+    ],
+    "smart": [
+      {"text": "Default permission prompts are a real safety net; guides tell non-devs to read them and say no when unsure.", "sources": [9, 15]},
+      {"text": "Persistence: the agent keeps going on long non-coding tasks instead of quitting like chat.", "sources": [1, 12]},
+      {"text": "Scoping Claude to one sandbox folder with copies of files limits damage.", "sources": [10, 11]}
+    ],
+    "notSmart": [
+      {"text": "Prompts that show only the command, not what it will do to their files, invite blind approval.", "sources": [9, 19]},
+      {"text": "Approval prompts every few minutes defeat the point of leaving Claude to work.", "sources": [3]},
+      {"text": "Copy-paste that loses headings, tables and fonts on the way to Docs or Slack.", "sources": [18]},
+      {"text": "Tools that silently assume the user can recover from mistakes the way a developer can.", "sources": [8, 2]}
+    ],
+    "improvements": [
+      {"text": "Plain-language summaries and warnings on destructive permission prompts.", "sources": [9, 19]},
+      {"text": "A built-in undo or restore point for files Claude touched.", "sources": [9]},
+      {"text": "A visible file pane and document preview next to the chat.", "sources": [4, 16]},
+      {"text": "Paste-safe export to Docs, Word, Slack and email.", "sources": [18]},
+      {"text": "Clear usage-limit and cost status in plain words.", "sources": [13]}
+    ]
+  },
+  "sources": [
+    {"id": 1, "title": "Vibe Check: Claude Cowork Is Claude Code for the Rest of Us (Every)", "url": "https://every.to/vibe-check/vibe-check-claude-cowork-is-claude-code-for-the-rest-of-us", "quote": "Claude Code is powerful, but it requires comfort with a terminal—the text-based command line developers use."},
+    {"id": 2, "title": "Anthropic's Claude Code isn't ready (Ground Level AI)", "url": "https://www.groundlevel-ai.com/p/anthropics-claude-code-isnt-ready", "quote": "But the truth is that Claude Code is nowhere near ready for normies like me — desktop app or not."},
+    {"id": 3, "title": "Reader comments on Anthropic's Claude Code isn't ready (Ground Level AI)", "url": "https://www.groundlevel-ai.com/p/anthropics-claude-code-isnt-ready/comments", "quote": "I had to hover by my terminal to approve the “OK to proceed” requests from CC every 3-5 minutes."},
+    {"id": 4, "title": "Skip the terminal and 8 other Claude Code tips (Hannah Stulberg)", "url": "https://hannahstulberg.substack.com/p/skip-the-terminal-and-8-other-claude", "quote": "In the terminal, you only see the raw text with all those formatting symbols cluttering the page."},
+    {"id": 6, "title": "How shifting risk to users makes Claude Code more useful (Understanding AI)", "url": "https://www.understandingai.org/p/how-shifting-risk-to-users-makes", "quote": "The command line is a familiar environment for programmers, but many normal users find it confusing and even intimidating."},
+    {"id": 7, "title": "Claude Code might be the worst-named product (Katho Muth)", "url": "https://kathomuth.substack.com/p/claude-code-might-be-the-worst-named", "quote": "Calling Claude Code a coding tool is a bit like calling Netflix a DVD company."},
+    {"id": 8, "title": "Anthropic's Cowork strips the developer costume off Claude Code (Implicator)", "url": "https://www.implicator.ai/anthropics-cowork-strips-the-developer-costume-off-claude-code/", "quote": "Developers understand what a terminal does. They know how to recover from mistakes."},
+    {"id": 9, "title": "How to Use Claude Code Safely: A Non-Technical Guide to Managing Risk (Product Talk, Teresa Torres)", "url": "https://www.producttalk.org/how-to-use-claude-code-safely/", "quote": "Claude has no undo button."},
+    {"id": 10, "title": "Claude Code for Non-Developers (Claude Code for Everyone)", "url": "https://ccforeveryone.com/guides/claude-code-for-non-developers", "quote": "The terminal (the black window) is the single biggest reason non-technical people never try this tool"},
+    {"id": 11, "title": "The Non-Technical Person's Complete Guide to Claude Code (Michael Crist)", "url": "https://michaelcrist.substack.com/p/claude-code", "quote": "chose Cowork instead specifically because the terminal was too intimidating."},
+    {"id": 12, "title": "Claude Code for Product Managers: A Practical Guide (Enterpret)", "url": "https://www.enterpret.com/blog/claude-code-for-product-managers-a-practical-guide", "quote": "The split isn't about technical complexity. It's about whether the workflow needs to persist."},
+    {"id": 13, "title": "15 Claude Code questions every marketer is afraid to ask", "url": "https://claudecodeformarketers.com/blog/non-technical-marketers-claude-code-faq/", "quote": "What happens when I hit the usage limit?"},
+    {"id": 14, "title": "Don't Be Scared of the Terminal (Claude Code for Marketers)", "url": "https://claudecodeformarketers.com/blog/dont-be-scared-of-the-terminal/", "quote": "It feels like one wrong move could wreck your entire computer."},
+    {"id": 15, "title": "Claude Code and Codex guide for nontechnical people (Mostly Serious)", "url": "https://www.mostlyserious.io/insights/claude-code-codex-guide-nontechnical", "quote": "you get a visual diff (think: tracked changes in Word) where you can approve or reject each change."},
+    {"id": 16, "title": "Claude Code for non-coders (Meta Circuits)", "url": "https://metacircuits.substack.com/p/claude-code-for-non-coders", "quote": "The terminal might look intimidating at first, but once Claude is running, Claude becomes the interface."},
+    {"id": 17, "title": "Claude Code for non-technical PMs (Aakash Gupta, Product Growth)", "url": "https://www.news.aakashg.com/p/claude-code-non-technical-pms", "quote": "Even if you do force yourself to try, you immediately freeze on step one."},
+    {"id": 18, "title": "How to copy from Claude without losing formatting (Unmarkdown, vendor)", "url": "https://unmarkdown.com/blog/how-to-copy-from-claude-without-losing-formatting", "quote": "Every time you copy from Claude and paste into Google Docs, Word, or email, something breaks."},
+    {"id": 19, "title": "Claude Code Changed How I Work, Part 5: Challenges of Adopting Software Not Designed For Us", "url": "https://velikov-mihail.github.io/ai-econ-wiki/summaries/cc-changed-how-i-work-5", "quote": "The real risk is not malice or rogue behavior but miscommunication."},
+    {"id": 20, "title": "Claude Code for Product Managers (Sachin Rekhi)", "url": "https://www.sachinrekhi.com/p/claude-code-for-product-managers", "quote": "Claude Code excels at creating, improving, and modifying artifacts."}
+  ],
+  "scenarios": [
+    {
+      "id": "non-devs-01",
+      "title": "First launch: told to type claude in a terminal",
+      "situation": "A PM installs Petal because a colleague said it makes Claude Code friendly. The pet guide's step reads 'Now type claude and press Enter, in the terminal below', above two tabs both labelled Shell. She has a folder of interview notes she wants summarised and no idea which folder the shell is in.",
+      "job": "When I open Petal for the first time, I want to point Claude at the folder my work lives in and ask my first question, so I can get value before the terminal scares me off.",
+      "feature": "Setup guide (pet walkthrough) and Get started",
+      "works": "The pet walks her step by step, gives a Copy button for the command, turns Claude Code's theme and login screens into clickable cards, finds Claude Code even off PATH, and says plainly when it is not installed. Library stays hidden until turned on, and Testing hides once Petal knows a repo has no suite.",
+      "lacks": "The critical step is still typing a command into a shell, and nothing asks which folder to work in, so Claude starts wherever the shell is. Tabs are labelled Shell. With two or more tabs open and no suite known yet, the Testing button shows (dock-visibility rule), which is a developer noun with nothing in it for her. Pet names differ between captures (Miki in the walkthrough, Mika on Get started).",
+      "fix": "Replace 'type claude' with a 'Pick a folder to work in' button that starts Claude there (pick-folder and repos IPC already exist), and show Testing only when a suite is confirmed, not on the 2-session fallback.",
+      "severity": "high",
+      "sources": [10, 17, 11, 2],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "partly",
+          "notes": "The cat walking me through it and the theme picker as big clickable cards (07-claude-setup.png) felt kind, but the very first welcome page sells Petal with '**Redis reconnects on every login**' and a pool-connection example, which tells me on page one this is for engineers. Step 6 still asks me to type claude into a box labelled Shell beside a second box also labelled Shell, with the prompt 'petal-snapshot %' and no word about which folder Claude will read, so my interview notes are nowhere in the picture. The top bar greets me with Workflow, Testing, Library, Board, Colour key and Flow before I have asked a single question. The cat is Miki in the walkthrough and Mika on the Get started page, which makes me wonder if I am in the same app.",
+          "captures": ["06-type-claude.png", "05-add-session.png", "07-claude-setup.png", "snapshot-gaps-welcome-paleSky-1280.png", "snapshot-launch-get-started-light.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "The welcome page now shows 'Three themes in the interview notes', which finally looks like my work, and per src/shared/pet-guide.ts:202 the type-claude step now says 'Pick a folder to work in' with 'Not sure? Your home folder is fine' and a 'Pick a folder…' button, with typing claude demoted to a small link; I judged this from code because the pick-folder capture shows the later 'Ask Claude anything' bubble, not that step. But the button opens a bare Finder dialog, and the moment I land in the session the tab is still called Shell and the terminal prints ': petal-enter-folder /private/tmp/...' at me, so the shell is still front and centre. The welcome capture still shows Testing in the top bar (I cannot tell from the capture whether a suite was known there), and the Add Session palette I would meet next says 'Find a repo or folder', 'New worktree' and 'No git repos found', all developer words.",
+          "captures": ["snapshot-gaps-welcome-paleSky-1280.png", "snapshot-pu-pick-folder-paleSky.png", "snapshot-pu-ask-before-paleSky.png"]
+        }
+      ]
+    },
+    {
+      "id": "non-devs-02",
+      "title": "Approving a command she cannot read",
+      "situation": "An analyst asks Claude to tidy a folder of exported CSVs. Claude asks permission to run a shell command that moves and removes files. Petal's permission bar shows the raw command in a monospace block with numbered options, and she has no way to tell whether it touches only that folder.",
+      "job": "When Claude asks to run something on my files, I want to know in plain words what will change and whether anything gets deleted, so I can say yes or no with confidence.",
+      "feature": "Permission bar ('Claude needs permission')",
+      "works": "Choices are real buttons outside the terminal, and since 1.1.1 a stray Enter in the reply box can no longer approve the highlighted option.",
+      "lacks": "The bar mirrors the terminal prompt: title, question and the raw command details. No plain-language line, no marker for delete, overwrite or outside-the-folder actions, no file count. This is exactly where non-devs approve blind.",
+      "fix": "Add one plain sentence above the command ('Deletes 14 files in exports/') and a red 'Deletes files' or 'Outside this folder' tag for rm, mv over existing files and paths outside the session folder.",
+      "severity": "high",
+      "sources": [9, 19, 14, 8],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "not-resolved",
+          "notes": "The bar is pink and impossible to miss, and there is a readable line ('List files in /private/tmp with details'), but that line comes from Claude, not Petal, and it sits in the same typewriter font as 'ls -la /private/tmp' under a tag that says BASH COMMAND. Nothing marks whether files get deleted or overwritten, nothing says whether the path is inside my folder, and option 2 ('allow reading from /private/tmp from this project') asks me to grant a standing rule I cannot judge. The whole prompt is also repeated in the terminal underneath, so I see two copies and am not sure which one counts. For a delete-and-move tidy-up I would still be approving blind.",
+          "captures": ["snapshot-permission-bar-paleSky.png", "snapshot-permission-bar-nightPastel.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "This is the change I can actually feel: 'Deletes files', 'May overwrite files' and 'Outside this folder' sit above the command as tags, labelled 'Petal's own read of the command', so I would stop before saying yes to the tidy-up. But the tags are the same beige pills whether it is a delete or a harmless overwrite (no red for the scary one), the body is still 'Bash command' and 'rm -rf ./exports && mv a.txt /etc/b.txt' in typewriter font, and nothing says how many files or which ones. '2. Yes, and don't ask again' is still unexplained, and the same prompt is printed again in the terminal below.",
+          "captures": ["snapshot-pu-permission-risks-paleSky.png", "snapshot-pu-permission-risks-nightPastel.png"]
+        }
+      ]
+    },
+    {
+      "id": "non-devs-03",
+      "title": "Claude overwrote her draft, no way back",
+      "situation": "A writer asks Claude to tighten section 3 of essay.md. Claude rewrites the whole file and drops two paragraphs she liked. She does not use git and has no copy.",
+      "job": "When Claude changes a document in a way I did not want, I want to put it back the way it was in one click, so I can experiment without fear.",
+      "feature": "None yet",
+      "works": "The Code review (N) tab lists changes per reply, which at least shows that something changed.",
+      "lacks": "No restore or undo for files a reply touched. Code review is framed for code (functions, reviewer Claude) and the changelog scopes it to replies that changed code; whether it appears for .md prose edits is unconfirmed. Assumption to validate: non-devs would not find or read it even if it shows.",
+      "fix": "A 'Put files back' button on any reply that changed files, restoring the pre-reply copies (or wiring Claude Code's own rewind, if her version has it).",
+      "severity": "high",
+      "sources": [9, 8, 14],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "not-resolved",
+          "notes": "The only sign that my essay changed is a small 'Code review (2)' tab next to Reply, and its big blue button offers to 'Explain every function · ~8,000 tokens', which is the opposite of what a writer who lost two paragraphs needs. There is no 'Put it back', no before-and-after of my prose, nothing I would recognise as tracked changes. A search of the source finds no rewind or restore path at all. If Claude eats my draft in Petal, I am exactly as stuck as I was in the terminal.",
+          "captures": ["snapshot-code-review-reader.png", "snapshot-agent-code-review-light.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "There is now a 'Put files back…' button right under the files a reply changed, and Petal saves a copy of the current files before anything happens, which means I cannot lose more than I already have. But the one-click undo I asked for is really a hand-off: per src/renderer/reply-files.ts the confirm says Petal 'types /rewind into this session' and I must 'pick the one before this reply, then choose to restore the code' in the terminal list, which is the exact place I came to Petal to avoid, and the word is 'code', not my essay. The capture stops at the button, so I cannot see that confirm or the terminal list, and there is still no before-and-after of my paragraphs.",
+          "captures": ["snapshot-pu-put-back-paleSky.png", "snapshot-pu-reply-files-paleSky.png"]
+        }
+      ]
+    },
+    {
+      "id": "non-devs-04",
+      "title": "Where is the brief Claude just saved?",
+      "situation": "A founder asks Claude to read 30 customer call notes and write a research brief. The reply ends 'Saved to research/brief.md'. The brief itself, the thing she wanted, is a path in text; the reader shows Claude's summary of it, not the document.",
+      "job": "When Claude writes a document for me, I want to open and read it right there in the same styled page, so I can review it like a draft and not hunt through Finder.",
+      "feature": "None yet",
+      "works": "Replies render as a styled page, and images a reply names on disk show inline and open with a click.",
+      "lacks": "Documents Claude writes (.md, .csv, .docx) get no preview, no Open or Reveal in Finder action, and there is no file list for the session. The persona's main output is files, so the strongest part of Petal, the reader, misses the actual deliverable.",
+      "fix": "A 'Files this reply made' row under each reply: Open, Reveal in Finder, and for .md a 'Read in Petal' that renders it in the current reading style.",
+      "severity": "high",
+      "sources": [4, 20, 16],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "not-resolved",
+          "notes": "No capture shows a document Claude saved; every reply capture shows Claude's chat text only, with Copy, star and Notes, but no file row. The source confirms Reveal in Finder exists only for images a reply names, nothing for .md, .csv or .docx. So the beautiful reader shows me Claude talking about my brief while the brief itself stays a path I have to hunt for in Finder. This is the gap that matters most to me, because the file is the work.",
+          "captures": ["snapshot-code-review-reader.png", "snapshot-gaps-format-notice-paleSky.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "resolved",
+          "notes": "'Files this reply made or changed' lists each file with Open and Show in Finder, and NOTES.md gets 'Read in Petal', which opens it as a proper styled page ('Cart notes' in the serif heading) without leaving the app. That is exactly the brief-as-a-draft moment I wanted. Remaining rough edges: file names are in typewriter font, one capture shows a raw '/x/src/main/claude-session.js' path, and .csv or .docx only get Open, not a preview.",
+          "captures": ["snapshot-pu-reply-files-paleSky.png", "snapshot-pu-read-in-petal-paleSky.png", "snapshot-pu-put-back-paleSky.png"]
+        }
+      ]
+    },
+    {
+      "id": "non-devs-05",
+      "title": "Sharing an answer in Docs and Slack",
+      "situation": "A PM gets a crisp competitor comparison with a table and wants it in the team's Google Doc and a Slack thread before standup in ten minutes.",
+      "job": "When Claude gives me something good, I want to paste it into Docs, Slack or email looking right, so I can share it without reformatting.",
+      "feature": "Copy (on every reply)",
+      "works": "Copy turns the rendered reply into paste-ready HTML with inline styles written for Docs, Notion, Gmail and Pages, diagrams included. This directly answers the 'something breaks' complaint for the reply text.",
+      "lacks": "It copies the reply, not the file Claude saved. No Slack-safe variant (Slack drops headings), no PDF or .docx export for stakeholders. Assumption to validate: paste fidelity of tables and diagrams in Google Docs and Word, checked by pasting three representative replies into each.",
+      "fix": "Add 'Copy for Slack' (headings to bold, tables to lists) beside Copy, and reuse Copy on rendered files once scenario 04 exists.",
+      "severity": "medium",
+      "sources": [18, 20],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "partly",
+          "notes": "Copy sits on every reply where I expect it, and I trust the reply-as-page more than raw markdown. But no capture shows what lands in Docs or Slack, there is a single Copy with no 'for Slack' choice, and nothing exports to PDF or Word for the people who will not open a link. It also copies only the reply, so the saved comparison file from scenario 04 still cannot be shared from here.",
+          "captures": ["snapshot-code-review-reader.png", "snapshot-agent-code-review-light.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "'Copy for Slack' now sits beside Copy, and after clicking it flips to 'Copied' so I know it worked. Still no capture of what actually lands in a Slack thread or a Google Doc, so I am taking the table on trust, and there is still no PDF or Word export for stakeholders. The 'Read in Petal' document view only offers Open and Close, so the brief from scenario 04 still cannot be copied out from where I read it.",
+          "captures": ["snapshot-pu-copy-slack-paleSky.png", "snapshot-pu-reply-files-paleSky.png", "snapshot-pu-read-in-petal-paleSky.png"]
+        }
+      ]
+    },
+    {
+      "id": "non-devs-06",
+      "title": "Start a long job, walk into a meeting",
+      "situation": "A researcher asks Claude to go through 50 PDFs and build a sourced brief, then leaves for a one-hour meeting. Claude stops after four minutes to ask permission to read the next folder, and again after that.",
+      "job": "When I hand Claude a long task, I want it to keep going and only stop for things that truly need me, so I can come back to a result instead of a stalled prompt.",
+      "feature": "Waiting button, dock badge and Mac notification",
+      "works": "Every open question across sessions gathers in one Waiting list, the dock badge counts them, and a notification fires once per wait while Petal is unfocused; clicking it opens the session.",
+      "lacks": "It surfaces the stall but does not reduce it. No plain-words choice at session start such as 'Let Claude edit files in this folder without asking', and no way to answer from the notification. Assumption to validate: how many prompts a typical non-dev research task triggers, by counting asks in five recorded sessions.",
+      "fix": "A per-session 'Ask me before: deleting only / any change / everything' picker when starting a session, mapped to Claude Code's permission modes.",
+      "severity": "medium",
+      "sources": [3, 1, 12],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "not-resolved",
+          "notes": "When Claude is stuck I do get noticed: the cat grows a red '!' and Board shows a 1 (snapshot-permission-bar-paleSky.png), and the Board page lists Blocked and In progress counts. But nothing lets me tell Claude up front 'read anything in this folder, only ask before deleting', so I would still come back from my meeting to a brief that stalled at minute four. No capture shows the Mac notification, and the source passes a permission mode only for Petal's own background jobs, never for my session.",
+          "captures": ["snapshot-permission-bar-paleSky.png", "snapshot-gaps-board-ended-paleSky-1600.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "partly",
+          "notes": "Add Session now has an 'Ask me before' dropdown with a plain explainer ('Out of the box it asks before every edit and command'), and the Waiting strip and 'Sessions · 1 waiting' pill make a stall visible from any tab. But the dropdown sits in a developer-flavoured palette next to 'New worktree', it defaults to 'your usual setting', and the options I saw described ('commands, not file edits', 'any change, plan first') do not include the 'only ask before deleting' I actually want, which Claude Code does not offer. The pet's first-run 'Pick a folder…' button calls repos.start with only the folder (src/renderer/pet-guide.ts:475), so on day one I never see this choice at all.",
+          "captures": ["snapshot-pu-ask-before-paleSky.png", "snapshot-pu-permission-risks-paleSky.png", "snapshot-pu-waiting-strip-paleSky.png"]
+        }
+      ]
+    },
+    {
+      "id": "non-devs-07",
+      "title": "Hitting the usage limit mid-task",
+      "situation": "A marketer on a Pro plan is halfway through rewriting 12 landing pages when Claude stops with a limit message in the terminal. The reader shows nothing new and she cannot tell if Claude crashed, is thinking, or is done for the day.",
+      "job": "When I run out of usage, I want to be told plainly when I can continue and what was finished, so I can plan my day instead of guessing.",
+      "feature": "None yet",
+      "works": "The Stop button and session list show whether Claude is busy, and resume notes are written on quit.",
+      "lacks": "No code path found that detects a usage-limit message; it stays in the terminal text. No reset time, no count of what was done. The pet and scene keep animating, which may read as 'still working' (Assumption to validate with a hallway test).",
+      "fix": "Detect Claude Code's limit message and show a reader banner: 'Usage limit reached, resets at 3pm. Finished 7 of 12 pages', with a Remind me button.",
+      "severity": "medium",
+      "sources": [13],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "not-resolved",
+          "notes": "No capture shows a usage-limit state, and a source search finds no code that notices one, so the message would stay in the terminal I am trying to ignore. What I do see is 'About 3,700 tokens to read, 600 to write' and '~8,000 tokens' on a button, which is a number in a unit I do not understand and does not tell me how much of my plan is left. Petal does show a plain banner when it cannot read Claude's replies (snapshot-gaps-format-notice-paleSky.png), so the pattern exists; it just is not used for the limit.",
+          "captures": ["snapshot-code-review-reader.png", "snapshot-gaps-format-notice-paleSky.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "resolved",
+          "notes": "'Usage limit reached. Resets at 7:25pm. Finished 5 replies before it stopped, the last at 5:25pm' with the last line quoted and a 'Remind me' link is exactly what I needed to plan my afternoon. It counts replies, not my 12 pages, which is fair since Petal cannot know my task. Small gripes: the banner is plain bold text with no colour, so it is easy to skim past, 'Sessions · 1 busy' in the same capture still says busy, and the 'About 3,700 tokens to read' line above it is still jargon; Remind me only works while Petal is open.",
+          "captures": ["snapshot-pu-usage-limit-paleSky.png", "snapshot-pu-usage-limit-nightPastel.png"]
+        }
+      ]
+    },
+    {
+      "id": "non-devs-08",
+      "title": "Picking yesterday's research back up",
+      "situation": "The next morning a designer wants to continue the synthesis she did yesterday. She remembers the topic, not the folder, and Petal opens to an empty reader.",
+      "job": "When I come back to unfinished work, I want to continue from where I stopped with the context intact, so I do not re-explain everything to Claude.",
+      "feature": "History (⌘Y), Library and resume notes",
+      "works": "History lists every past session with a preview, searches the conversations, and opens one in a new tab; on quit each session leaves a resume note; the Library can distil past sessions into knowledge notes and states the token cost first.",
+      "lacks": "Nothing offers the resume on launch; the notes sit in a hidden folder (~/.petal/resume). Library is off until turned on in Customize › Organizer, a menu name that does not say 'memory'. Assumption to validate: whether she finds History (an icon-and-word button among several) unprompted on day two.",
+      "fix": "On launch, a 'Pick up where you left off' card listing the last three sessions by name with a Continue button that reopens each in its folder.",
+      "severity": "medium",
+      "sources": [12, 11],
+      "test": [
+        {
+          "round": 1,
+          "verdict": "partly",
+          "notes": "History is good once I find it: a search box for 'titles, notes and conversations' means I can type the topic I remember, and I can reply to an old session right there (snapshot-agent-code-review-light.png). The Board's 'Ended today' card is also close to what I want. But each History row shows a long /private/tmp/... folder path as its subtitle, which is noise to me, and nothing on launch says 'pick up where you left off'; the Get started page offers Close or a tour instead. The empty History tells me 'No sessions this past week' and asks me to turn on naming that 'uses your Claude plan', which sounds like it costs me something.",
+          "captures": ["snapshot-history-paleSky.png", "snapshot-agent-code-review-light.png", "snapshot-gaps-board-ended-paleSky-1600.png", "snapshot-launch-get-started-light.png"]
+        },
+        {
+          "round": 2,
+          "verdict": "resolved",
+          "notes": "The 'Pick up where you left off' card lists sessions by what they were about ('Plan the raised beds', 'Yesterday 03:25 PM') with a big Continue button each, which is the morning-after moment I described. The subtitle is still folder and branch ('garden-planner · raised-beds'), which reads fine here but would be 'feature-cart' style noise for a real repo. In the capture the card sits inside an existing session under a stray 'run claude in the pane below' NEXT line, so I cannot confirm from it how it looks on a truly empty launch.",
+          "captures": ["snapshot-pu-pick-up-paleSky.png", "snapshot-pu-pick-up-nightPastel.png"]
+        }
+      ]
+    }
+  ],
+  "round1": {
+    "overall": "Petal is clearly the gentlest way I have seen to sit next to Claude Code: the cat, the clickable cards for setup and permissions, and replies as a readable page take real fear out of it. But it still starts with typing a command into a box called Shell, it greets me with a Redis example and a toolbar of developer nouns, and it never asks which folder holds my work. The three things that would let me trust it with real files (seeing what Claude saved, knowing what a permission will delete, and getting my draft back) are all missing. Today it is a nicer terminal for people already willing to use one, not a way in for me.",
+    "intuitive": [
+      "The cat guide that walks me step by step and waits while I sign in.",
+      "Claude Code's theme and permission choices turned into real buttons above the terminal.",
+      "Replies laid out as a styled page with a contents rail, instead of markdown symbols.",
+      "A Copy button on every reply, and History search by topic rather than folder."
+    ],
+    "notIntuitive": [
+      "Being told to type claude into a tab labelled Shell, with no folder chosen.",
+      "A welcome page whose example is about Redis connection pools.",
+      "Toolbar words like Workflow, Testing, Board, Flow, Colour key and Headless runs before I have done anything.",
+      "BASH COMMAND tags and raw ls commands on the permission card, with no 'deletes files' warning.",
+      "Token counts (3,700 to read, ~8,000 to explain) shown as if I know what a token costs.",
+      "The cat is Miki in one place and Mika in another."
+    ],
+    "topAsk": "Replace 'type claude in the terminal' with a 'Pick a folder to work in' button that starts Claude in the folder I choose, so my first minute is choosing my work, not facing a shell."
+  },
+  "round2": {
+    "overall": "This round moved Petal from 'nicer terminal' to something I could actually hand my files to: I can see and read the brief Claude saved, I get warned before a delete, I am told plainly when I hit my limit, and yesterday's work greets me with a Continue button. The welcome page now speaks my language with an interview-notes example, and the guide asks me to pick a folder instead of typing claude. What still breaks the spell is that every safety net ends back in the terminal: undo is Claude Code's /rewind list, the permission card still leads with 'Bash command' and rm -rf, and the session tab is still called Shell. I would try it now; I would not yet recommend it to a colleague who is scared of the black window.",
+    "better": [
+      "'Files this reply made or changed' with Read in Petal renders the saved .md as a styled page (snapshot-pu-read-in-petal-paleSky.png).",
+      "Risk tags 'Deletes files', 'May overwrite files', 'Outside this folder' on the permission card (snapshot-pu-permission-risks-paleSky.png).",
+      "Usage-limit banner with reset time, replies finished and Remind me (snapshot-pu-usage-limit-paleSky.png).",
+      "'Pick up where you left off' card with Continue (snapshot-pu-pick-up-paleSky.png).",
+      "Welcome example is now interview themes, and the guide offers 'Pick a folder…' before typing claude."
+    ],
+    "stillMissing": [
+      "A real one-click undo: Put files back hands me to /rewind in the terminal and says 'restore the code'.",
+      "A plain sentence on the permission card ('Deletes the exports folder, 14 files') and a stronger colour for deletes versus overwrites.",
+      "Friendly tab names: the session tab is still Shell and the terminal echoes ': petal-enter-folder /private/tmp/...'.",
+      "PDF or Word export, and Copy on the Read in Petal document view.",
+      "The 'Ask me before' choice in the first-run folder pick, not only in Add Session."
+    ],
+    "newFriction": [
+      "Put files back runs a system confirm then opens the terminal list, so the safest action is also the most terminal-heavy one.",
+      "The Add Session palette mixes 'Ask me before' with 'New worktree' and 'No git repos found', so the useful control is buried in developer words.",
+      "All risk tags share one beige style, so 'Deletes files' looks as mild as 'May overwrite files'."
+    ],
+    "topAsk": "Make 'Put files back' finish inside Petal: show the files as they were before this reply, with a Restore button, instead of sending me to pick from Claude Code's /rewind list in the terminal."
+  }
+}

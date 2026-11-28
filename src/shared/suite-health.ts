@@ -2,8 +2,10 @@
 // which are slowest, which look duplicated, and a fast "core" stage to run first. It only recommends; nothing deletes a test.
 import type { PipelineRun, TestStatus } from './testing';
 
-export const FLAKY_WINDOW_MS = 30 * 60 * 1000; // a pass and a fail this close together is the same code, near enough
-export const FLAKY_FLIPS = 3; // or the result changed this many times across the history
+// Runs from before commits were kept: a pass and a fail this close together is the same code, near enough,
+// or the result changed this many times. Runs with a commit are judged by the commit alone.
+export const FLAKY_WINDOW_MS = 30 * 60 * 1000;
+export const FLAKY_FLIPS = 3;
 export const STEADY_RUNS = 10; // seen this many times, never failed
 export const RECENT_FAIL_RUNS = 20; // a failure in the newest runs this many makes a test core
 export const SLOW_SHOWN = 5;
@@ -30,7 +32,7 @@ export interface SuiteHealth {
   command: string | null; // the core stage's command, every runner's part joined
 }
 
-interface Seen { status: TestStatus; at: number; durationMs: number | null }
+export interface Seen { status: TestStatus; at: number; durationMs: number | null; sha?: string | null; clean?: boolean }
 interface Track extends TestRef { seen: Seen[] }
 
 const keyOf = (file: string, name: string): string => `${file}\u0000${name}`;
@@ -47,7 +49,7 @@ function tracks(runs: readonly PipelineRun[]): Map<string, Track> {
         if (test.status === 'skipped') continue;
         const key = keyOf(test.file, test.name);
         const track = out.get(key) ?? { file: test.file, name: test.name, runner: stage.runner, seen: [] };
-        track.seen.push({ status: test.status, at: run.startedAt, durationMs: test.durationMs });
+        track.seen.push({ status: test.status, at: run.startedAt, durationMs: test.durationMs, sha: run.commit?.sha ?? null, clean: run.commit?.dirty === false });
         track.runner ??= stage.runner;
         out.set(key, track);
       }
@@ -58,10 +60,16 @@ function tracks(runs: readonly PipelineRun[]): Map<string, Track> {
 
 const flipsOf = (seen: readonly Seen[]): number => seen.reduce((n, s, i) => n + (i && s.status !== seen[i - 1].status ? 1 : 0), 0);
 
-// Passed and failed within the window of each other, or kept changing its result.
+// Flaky: the runner said so (a pass on retry), or it passed and failed on the same clean commit. Runs with uncommitted
+// edits are never the same commit. Runs with no commit fall back to passing and failing close together, or many flips.
 export function isFlaky(seen: readonly Seen[], windowMs = FLAKY_WINDOW_MS): boolean {
-  if (flipsOf(seen) >= FLAKY_FLIPS) return true;
-  for (let i = 1; i < seen.length; i += 1) if (seen[i].status !== seen[i - 1].status && seen[i].at - seen[i - 1].at <= windowMs) return true;
+  if (seen.some((s) => s.status === 'flaky')) return true;
+  const byCommit = new Map<string, Set<TestStatus>>();
+  for (const s of seen) if (s.sha && s.clean) byCommit.set(s.sha, (byCommit.get(s.sha) ?? new Set()).add(s.status));
+  if ([...byCommit.values()].some((statuses) => statuses.has('passed') && statuses.has('failed'))) return true;
+  const old = seen.filter((s) => !s.sha);
+  if (flipsOf(old) >= FLAKY_FLIPS) return true;
+  for (let i = 1; i < old.length; i += 1) if (old[i].status !== old[i - 1].status && old[i].at - old[i - 1].at <= windowMs) return true;
   return false;
 }
 
@@ -112,7 +120,7 @@ export function suiteHealth({ runs, changed = [] }: HealthInput): SuiteHealth {
   const recentCutoff = [...finished].sort((a, b) => b.startedAt - a.startedAt)[Math.min(RECENT_FAIL_RUNS, finished.length) - 1]?.startedAt ?? 0;
 
   const flaky = all.filter((t) => isFlaky(t.seen))
-    .map((t) => ({ file: t.file, name: t.name, runner: t.runner, passes: t.seen.filter((s) => s.status === 'passed').length, fails: t.seen.filter((s) => s.status === 'failed').length, flips: flipsOf(t.seen) }))
+    .map((t) => ({ file: t.file, name: t.name, runner: t.runner, passes: t.seen.filter((s) => s.status === 'passed' || s.status === 'flaky').length, fails: t.seen.filter((s) => s.status === 'failed').length, flips: flipsOf(t.seen) }))
     .sort((a, b) => b.flips - a.flips || b.fails - a.fails).slice(0, LIST_CAP);
 
   const steady = all.filter((t) => t.seen.length >= STEADY_RUNS && t.seen.every((s) => s.status === 'passed'))

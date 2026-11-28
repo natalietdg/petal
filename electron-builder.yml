@@ -36,6 +36,10 @@ extraResources:
   - CHANGELOG.md # the "What's new" note after an update reads its version's section
 asarUnpack:
   - "**/node_modules/node-pty/**"
+# petal://follow?cwd=… from a terminal (src/main/follow-url.ts); macOS routes only schemes the Info.plist declares.
+protocols:
+  - name: Petal follow link
+    schemes: [petal]
 mac:
   target:
     # One build per architecture halves the download; electron-updater picks the zip whose name has "arm64" on Apple Silicon.

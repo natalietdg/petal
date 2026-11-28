@@ -34,6 +34,7 @@ export interface TranscriptEntry {
   isCompactSummary?: boolean; // the summary Claude Code writes after /compact, logged as a user entry
   imagePasteIds?: unknown; // her turn's "[Image #n]" numbers, in the order their source notes follow
   cwd?: unknown;
+  gitBranch?: unknown; // the branch checked out when the line was written
   entrypoint?: unknown; // "cli" in a terminal, "sdk-cli" for a headless `claude -p` run
   aiTitle?: string;
   customTitle?: string; // a 'custom-title' entry: her /rename

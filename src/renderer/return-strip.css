@@ -1,0 +1,65 @@
+/* "Back in <tab>" (return-strip.ts): three fixed lines in the status strip's slot, so filling it never moves the page. */
+.return-strip {
+  position: relative;
+  box-sizing: border-box;
+  height: 98px;
+  margin: 6px 0 0;
+  padding: 8px 40px 8px 12px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--rule);
+  border-radius: 0 10px 10px 0;
+  background: var(--code-bg);
+  color: var(--reader-fg);
+  font: 13px/1 var(--ui-font);
+  overflow: hidden;
+}
+.return-strip[hidden] { display: none; }
+/* The one needs-you accent on this screen while it shows: the dock's pink line and the tab mark stand down. */
+.return-strip.rs-needs { border-left-color: var(--decide-ink); }
+.rs-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+.rs-label { flex: none; font-weight: 700; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.rs-needs .rs-move .rs-label { color: var(--decide-ink); }
+.rs-sep { flex: none; color: var(--muted); }
+.rs-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rs-ago { flex: none; color: var(--muted); }
+.rs-since { overflow: hidden; }
+:is(.rs-chip, .rs-answer, .rs-jump, .rs-calls, .rs-close) {
+  flex: none;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--reader-bg);
+  color: var(--reader-fg);
+  font: 600 12px/22px var(--ui-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rs-chip-question { background: var(--watch-pill); color: var(--watch-ink); border-color: transparent; }
+.rs-chip-reply, .rs-chip-tests { background: var(--done-pill); color: var(--done-ink); border-color: transparent; }
+.rs-chip-writing, .rs-chip-files { background: var(--watch-pill); color: var(--watch-ink); border-color: transparent; }
+.rs-answer:disabled { opacity: 0.55; cursor: default; }
+.rs-close { position: absolute; top: 6px; right: 8px; width: 24px; padding: 0; font-size: 15px; }
+:is(.rs-chip, .rs-answer, .rs-jump, .rs-calls, .rs-close):hover { border-color: var(--reader-fg); }
+:is(.rs-chip, .rs-answer, .rs-jump, .rs-calls, .rs-close):focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+
+/* While the card carries a permission's Yes / No, the dock's bar steps aside: one place to answer, one accent. */
+.permission-bar.pb-compact { display: none; }
+
+/* "Your calls" under the session's notes (your-calls.ts). */
+.your-calls { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); font: 13px/1.45 var(--ui-font); }
+.your-calls[hidden] { display: none; }
+.your-calls-title { margin: 0 0 6px; font: 700 11px/1.4 var(--ui-font); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.your-calls-list { margin: 0; padding: 0; list-style: none; }
+.your-call { padding: 3px 0; overflow-wrap: anywhere; }
+.your-call-verb { font-weight: 600; }
+.your-call-tool { padding: 0 4px; border-radius: 4px; background: var(--code-bg); font-size: 12px; }
+.your-call-ago, .your-call-choice { color: var(--muted); }

@@ -1,0 +1,110 @@
+{
+  "persona": "Senior QA engineer",
+  "slug": "qa-engineer",
+  "who": "A senior QA engineer who signs off releases and needs a green she can defend.",
+  "summary": "They judge Petal by whether a green run is trustworthy enough to sign off. Any way a test can be weakened without notice, or flakiness judged by time instead of commit, breaks that trust.",
+  "findings": {
+    "lookingFor": [],
+    "frictions": [
+      {
+        "text": "Green isn't trustworthy for sign-off.",
+        "sources": []
+      },
+      {
+        "text": "There are no artefacts and no sign-off record.",
+        "sources": []
+      }
+    ],
+    "expectations": [],
+    "intuitive": [],
+    "notIntuitive": [],
+    "smart": [],
+    "notSmart": [
+      {
+        "text": "The test lock is off by default and blind to .only, loosened matchers and snapshot updates.",
+        "sources": []
+      },
+      {
+        "text": "Flakiness is judged by time, not commit.",
+        "sources": []
+      }
+    ],
+    "improvements": [
+      {
+        "text": "Lock on by default plus the extended checks.",
+        "sources": []
+      },
+      {
+        "text": "Shrinking = Inconclusive.",
+        "sources": []
+      },
+      {
+        "text": "A changed-tests diff badge.",
+        "sources": []
+      },
+      {
+        "text": "Same-commit flaky plus quarantine.",
+        "sources": []
+      },
+      {
+        "text": "A sign-off record.",
+        "sources": []
+      }
+    ]
+  },
+  "sources": [],
+  "scenarios": [
+    {
+      "id": "qa-engineer-01",
+      "title": "Can I sign off on this green?",
+      "situation": "Release day: the Testing tab is green and she has to decide whether to sign.",
+      "job": "When a run is green, I want to know nothing weakened the tests, so I can sign off.",
+      "feature": "Testing",
+      "works": "Runs show pass and fail.",
+      "lacks": "Green isn't trustworthy for sign-off; a shrinking suite is not called out.",
+      "fix": "Shrinking = Inconclusive, plus a changed-tests diff badge.",
+      "severity": "high",
+      "sources": [],
+      "test": null
+    },
+    {
+      "id": "qa-engineer-02",
+      "title": "The lock missed a .only",
+      "situation": "An agent added .only and loosened a matcher; the run went green.",
+      "job": "When agents touch tests, I want the lock to catch it, so green means the same suite.",
+      "feature": "Test lock",
+      "works": "A test lock exists.",
+      "lacks": "The test lock is off by default and blind to .only, loosened matchers and snapshot updates.",
+      "fix": "Lock on by default plus the extended checks.",
+      "severity": "high",
+      "sources": [],
+      "test": null
+    },
+    {
+      "id": "qa-engineer-03",
+      "title": "Flaky by time, not commit",
+      "situation": "A test failed then passed an hour later on a new commit and was called flaky.",
+      "job": "When a test flips, I want it judged on the same commit, so real regressions aren't hidden.",
+      "feature": "Testing",
+      "works": "Runs are kept over time.",
+      "lacks": "Flakiness is judged by time, not commit.",
+      "fix": "Same-commit flaky plus quarantine.",
+      "severity": "medium",
+      "sources": [],
+      "test": null
+    },
+    {
+      "id": "qa-engineer-04",
+      "title": "No record of what I signed",
+      "situation": "A week later she can't show which run, commit and artefacts she approved.",
+      "job": "When I sign off, I want a record with artefacts, so I can defend it later.",
+      "feature": "Testing",
+      "works": "Run history exists.",
+      "lacks": "There are no artefacts and no sign-off record.",
+      "fix": "A sign-off record.",
+      "severity": "medium",
+      "sources": [],
+      "test": null
+    }
+  ]
+}

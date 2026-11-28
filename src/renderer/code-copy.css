@@ -1,0 +1,37 @@
+/* Copy on a fenced code block: shown on hover or focus, always reachable by Tab. */
+pre:has(> .code-copy) { position: relative; }
+
+/* The button itself stays bare (whole-reply Copy pastes it as an empty span); its look lives on ::after. */
+.code-copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 12px/1 var(--ui-font);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.code-copy::after {
+  content: attr(data-label);
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--reader-bg);
+}
+pre:hover > .code-copy,
+pre:focus-within > .code-copy { opacity: 1; }
+.code-copy:hover { color: var(--reader-fg); }
+.code-copy:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 1px; }
+
+@media (hover: none) { .code-copy { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .code-copy { transition: none; } }

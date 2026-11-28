@@ -5,6 +5,7 @@ import type { EndedSession } from '../main/outside-sessions';
 import type { Config, ConfigPatch } from '../main/config-store';
 import type { SessionCounts, SessionsSnapshot, SnapshotOptions } from '../main/sessions-monitor';
 import type { ListedSession, PastSessionsSummary } from '../main/history';
+import type { AwayEntry } from '../main/resume-notes-text';
 import type { StoredFlow } from '../main/flow-store';
 import type { MermaidExport } from '../main/flow-mermaid';
 import type { HookRun, HookTestResult } from '../main/response-hook';
@@ -27,14 +28,19 @@ import type { AgentsList, TimelineStart, TimelineUpdate } from '../main/agents';
 import type { Conclusion } from './conclusion';
 import type { PromptImage } from '../main/paste-image';
 import type { ReplyImageStatus } from './reply-image-url';
+import type { PutBackCopies, PutBackDone, PutBackPlan, ReplyFileAction, ReplyFileRead, ReplyMatch } from './reply-files';
 import type { SlashList } from './slash';
 import type { Delivery } from './mentions';
 import type { BackfillDays, BackfillPlan, BackfillState, LibraryDoc, LibraryEditResult, LibraryList, LibraryRunResult } from './library';
 import type { TokenEstimate } from './library-cost';
+import type { ResearchDoc, ResearchList } from './research';
+import type { CaptureSet, PersonaCard, RecheckEstimate, RecheckRequest, RecheckResult } from './personas';
+import type { UsageMeter } from './usage';
 import type { DuplicatePair } from './library-titles';
 import type { LessonEditResult, LessonPreviewResult, LessonsList, LessonTarget } from './lessons';
 import type { DistillRecord } from './distillation';
-import type { AgentView, LockView, LoopFacts, LoopView, PipelineRun, RunReply, RunRequest, ScenarioRunRequest, SuiteSeed, TestingState } from './testing';
+import type { AgentView, LockView, LoopFacts, LoopView, PipelineRun, RunReply, RunRequest, ScenarioRunRequest, SuiteSeed, TestingState, TrustView } from './testing';
+import type { MovePlan, RerunTest, SignOff, SignOffConfirm, TestFileChange } from './testing-trust';
 import type { AgentNames, AgentRole } from './agent-names';
 import type { AgentAction } from './agent-actions';
 import type { TokenUsage } from './token-usage';
@@ -43,6 +49,11 @@ import type { PrNotes, SessionPrsView } from './session-prs';
 import type { MainSafe } from './main-safe';
 import type { DeployOrder } from './deploy-order';
 import type { SaveResult as PrNotesSaveResult } from '../main/pr-notes-store';
+import type { Decision } from './decisions';
+import type { TestTally } from './return-strip';
+import type { MarkStage } from './board-stages';
+import type { PipelineFacts } from '../main/pipeline-signals';
+import type { StoredMark } from '../main/pipeline-store';
 
 // One agent's Close: closed, already not running, refused (not its claude), or still running after the wait.
 export interface AgentCloseResult { sessionId: string; outcome: 'closed' | 'gone' | 'refused' | 'running'; note: string }
@@ -61,13 +72,15 @@ import type { SessionInfo } from './session-info';
 import type { ActivityEvent } from './activity';
 import type { CoordView, TaskChangeResult, TaskOp, TasksView } from './coord';
 import type { Prd, Task } from './tasks';
+import type { BranchReview, WorktreeAction, WorktreeResult } from './branch-review';
+import type { StageRun } from './board-stages';
 import type { ExplainResult, ExplainTarget, ReviewSource, SessionSummary, TaskReview, TurnReview } from './code-review';
 
 // A guarded handler never rejects: a failure comes back as { error }.
 export type Guarded<T> = T | IpcError;
 
 export interface HistoryList {
-  sessions: (ListedSession & { name: string; hasFlow: boolean; organizer: OrganizerLabel | null; tags: string[]; notes: string; conclusion: Conclusion | null; parentId: string | null })[]; // parentId: a headless run's parent session
+  sessions: (ListedSession & { name: string; hasFlow: boolean; organizer: OrganizerLabel | null; tags: string[]; notes: string; conclusion: Conclusion | null; parentId: string | null; resumeNote: { when: string; stopped: string } | null })[]; // parentId: a headless run's parent session; resumeNote: Petal's quit note while still current
   tags: TagsData['tags'];
   organizing: boolean;
 }
@@ -104,14 +117,17 @@ export const agentsChipText = ({ running, total }: { running: number; total: num
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-// "Sessions · 1 busy · 5 open · 3 agents"; busy and agents only when above zero.
-export function sessionsPillText({ busy, total, agents }: SessionCounts): string {
+// "1 waiting · 2 busy", zero parts left out; "Sessions" when nothing waits or works.
+export function sessionsPillText({ busy, total, waiting = 0 }: Pick<SessionCounts, 'busy' | 'total'> & { waiting?: number }): string {
   if (total === 0) return 'No sessions yet';
-  const parts = ['Sessions'];
-  if (busy > 0) parts.push(`${busy} busy`);
-  parts.push(`${total} open`);
-  if (agents > 0) parts.push(plural(agents, 'agent'));
-  return parts.join(' · ');
+  const parts = [...(waiting > 0 ? [`${waiting} waiting`] : []), ...(busy > 0 ? [`${busy} busy`] : [])];
+  return parts.length ? parts.join(' · ') : 'Sessions';
+}
+
+// The pill's hover: "5 running on this Mac · 3 agents · cap 8".
+export function sessionsPillTitle({ total, agents }: Pick<SessionCounts, 'total' | 'agents'>, maxOpen: number): string {
+  if (total === 0) return '';
+  return [`${total} running on this Mac`, ...(agents > 0 ? [plural(agents, 'agent')] : []), `cap ${maxOpen}`].join(' · ');
 }
 
 export const agentsBadgeText = (count: number): string => plural(count, 'agent');
@@ -139,6 +155,12 @@ export interface ResumeNotesSet {
   notes: number; // note files in it
   sessions: { title: string; sessionId: string; running: boolean; stopped: string }[]; // stopped: the note's "Where it stopped" text
 }
+
+// One open tab for the "While you were away" card, most urgent first.
+export type AwaySession = AwayEntry & { tabId: TabId };
+
+// A session the launch card offers to continue.
+export type PickUpSession = Pick<ListedSession, 'sessionId' | 'cwd' | 'repo' | 'branch' | 'lastAt'> & { name: string };
 
 export type FlowView = (StoredFlow & { stale: boolean }) | { empty: true; creating: boolean };
 
@@ -225,6 +247,7 @@ export interface InvokeChannels {
   'claude:path-tip': { args: []; result: Guarded<PathTip | null> }; // her shell's PATH lacks claude's folder
   'claude:reply-visibility': { args: []; result: Guarded<string | null> }; // why Petal can't see replies, or null
   'resume-notes:latest': { args: []; result: Guarded<ResumeNotesSet | null> }; // marks it shown
+  'resume-notes:away': { args: [request: { since: number }]; result: Guarded<AwaySession[]> }; // this window's tabs
   'update:status': { args: []; result: Guarded<UpdateStatus> };
   'update:restart': { args: []; result: Guarded<RestartResult> };
   'update:whats-new': { args: []; result: Guarded<Ok> };
@@ -235,6 +258,24 @@ export interface InvokeChannels {
   'agents:open': { args: [request: { sessionId: string; agentId: string }]; result: Guarded<AgentOpenResult> };
   'agents:poll': { args: []; result: Guarded<Ok> };
   'agents:close': { args: []; result: Guarded<Ok> };
+  'agents:report': { args: [request: { sessionId: string; agentId: string }]; result: Guarded<{ markdown: string } | { missing: true }> };
+  // Board's Ready to review lane: live sessions by id, never folders.
+  'review:list': { args: [request: { sessionIds: string[]; tasks?: Record<string, string> }]; result: Guarded<{ sessionId: string; review: BranchReview; run: StageRun | null }[]> };
+  'review:diff': { args: [request: { sessionId: string }]; result: Guarded<{ markdown: string } | null> };
+  'review:mark': { args: [request: { sessionId: string; reviewed: boolean }]; result: Guarded<BranchReview | null> };
+  'review:worktree': { args: [request: { sessionId: string; action: WorktreeAction }]; result: Guarded<WorktreeResult> };
+  // Keep my place: one tab's away entry with its own since, and its folder's git status and test runs since then.
+  'resume-notes:away-tab': { args: [request: { tabId: string; since: number }]; result: Guarded<AwaySession | null> };
+  'place:changes': { args: [request: { tabId: string; since: number }]; result: Guarded<{ git: string | null; tests: TestTally | null }> };
+  // Her decisions log, per session, in Petal's own store.
+  'decisions:list': { args: [request: { sessionId: string }]; result: Guarded<Decision[]> };
+  'decisions:add': { args: [request: { sessionId: string; decision: Decision }]; result: Guarded<Decision[]> };
+  // Board's pipeline after Review: live sessions by id; repos only from open sessions.
+  'pipeline:list': { args: [request: { sessionIds: string[]; tasks?: Record<string, string> }]; result: Guarded<Record<string, PipelineFacts>> };
+  'pipeline:mark': { args: [request: { sessionId: string; branch: string | null; stage: MarkStage | null }]; result: Guarded<StoredMark | null> };
+  'pipeline:merged': { args: []; result: Guarded<string[]> };
+  'pipeline:tag-repos': { args: []; result: Guarded<{ repo: string; name: string; patterns: string[] }[]> };
+  'pipeline:set-tags': { args: [request: { repo: string; text: string }]; result: Guarded<string[]> };
 
   'config:get': { args: []; result: Guarded<CustomizeState> };
   'config:save': { args: [patch: ConfigPatch]; result: Guarded<Config> };
@@ -277,6 +318,19 @@ export interface InvokeChannels {
   'library:keep-both': { args: [request: { a: string; b: string }]; result: Guarded<{ ok: true } | { error: string }> };
   // Lessons: how-to-work rules from sessions. A CLAUDE.md is written only by add, with a token from preview.
   'lessons:list': { args: []; result: Guarded<LessonsList> };
+  // Research: power-user personas and their scenarios, read from Petal's own folder.
+  'research:list': { args: []; result: Guarded<ResearchList> };
+  'research:read': { args: [request: { id: string }]; result: Guarded<ResearchDoc> };
+  // Personas mode: a persona's card, captures to show it, and scoped re-checks (Read only, capped per day).
+  'personas:card': { args: [request: { slug: string }]; result: Guarded<PersonaCard | { missing: true }> };
+  'personas:captures': { args: [request: { dir: string | null }]; result: Guarded<CaptureSet> };
+  'personas:pick-captures': { args: []; result: Guarded<CaptureSet | null> };
+  'personas:pick-repo': { args: []; result: Guarded<string | null> };
+  'personas:kept-thumb': { args: [request: { build: string; name: string }]; result: Guarded<string> };
+  'personas:estimate': { args: [request: RecheckRequest]; result: Guarded<RecheckEstimate> };
+  'personas:recheck': { args: [request: RecheckRequest]; result: Guarded<RecheckResult> };
+  'usage:meter': { args: []; result: Guarded<UsageMeter> }; // tokens in the last 5 hours and 7 days, all sessions
+  'usage:remind': { args: [request: { resetsAt: number }]; result: Guarded<{ scheduled: boolean }> }; // one notification at the reset
   'lessons:dismiss': { args: [request: { id: string }]; result: Guarded<LessonEditResult> };
   'lessons:merge': { args: [request: { keep: string; fold: string }]; result: Guarded<LessonEditResult> };
   'lessons:preview': { args: [request: { id: string; target: LessonTarget }]; result: Guarded<LessonPreviewResult> };
@@ -291,7 +345,7 @@ export interface InvokeChannels {
   // The Testing tab, for a tab's project: detect reads its files and skills; run opens a new tab after her click.
   'testing:detect': { args: [request: { tabId: TabId; root?: string | null; session?: string | null; picker?: boolean }]; result: Guarded<TestingState> };
   'testing:has-suite': { args: []; result: Guarded<boolean> };
-  'testing:history': { args: [request: { tabId: TabId; root?: string | null }]; result: Guarded<{ runs: PipelineRun[]; running: string[]; sessionTab: string | null; criteria: Criteria | null; seed: SuiteSeed | null; suite: RepoSuiteView; lock: LockView; agentNames: AgentNames; distillation: DistillRecord[]; loops: Record<string, LoopView>; tasks: Task[]; prds: Prd[]; sessionTaskId: string | null }> };
+  'testing:history': { args: [request: { tabId: TabId; root?: string | null }]; result: Guarded<{ runs: PipelineRun[]; running: string[]; sessionTab: string | null; criteria: Criteria | null; seed: SuiteSeed | null; suite: RepoSuiteView; lock: LockView; agentNames: AgentNames; distillation: DistillRecord[]; loops: Record<string, LoopView>; tasks: Task[]; prds: Prd[]; sessionTaskId: string | null; trust: TrustView }> };
   // A task's loop: its testing agent and bug fix agent. Each role's open agent is reused (its brief is sent to it),
   // else started under a session id Petal picks. One brief starts or briefs that agent alone.
   'testing:loop-start': { args: [request: { tabId: TabId; root?: string | null; taskId: string; testerBrief?: string | null; fixerBrief?: string | null }]; result: Guarded<{ tester: AgentView | null; fixer: AgentView | null } | { note: string }> };
@@ -333,6 +387,15 @@ export interface InvokeChannels {
   'testing:run': { args: [request: RunRequest]; result: Guarded<RunReply> };
   'testing:run-scenarios': { args: [request: ScenarioRunRequest]; result: Guarded<RunReply> };
   'testing:stop': { args: [request: { runId: string }]; result: Guarded<{ ok: true }> };
+  // Trust: one failing test rerun with no agent (same confirm as a run), a test file or trace opened in her editor, a
+  // run's changed test files, a test quarantined or let back in, this commit signed off, and tests moved into the repo.
+  'testing:rerun-test': { args: [request: { tabId: TabId; root?: string | null; taskId?: string | null; stageId: string; test: RerunTest; confirmed?: boolean }]; result: Guarded<RunReply> };
+  'testing:open-file': { args: [request: { tabId: TabId; root?: string | null; file: string; line?: number | null }]; result: Guarded<{ ok: true } | { note: string }> };
+  'testing:run-diff': { args: [request: { tabId: TabId; root?: string | null; runId: string }]; result: Guarded<{ files: TestFileChange[] } | { note: string }> };
+  'testing:export-run': { args: [request: { tabId: TabId; root?: string | null; runId: string }]; result: Guarded<{ files: string[] } | { canceled: true } | { note: string }> }; // JUnit XML and Petal JSON
+  'testing:quarantine': { args: [request: { tabId: TabId; root?: string | null; key: string; on: boolean; reason?: string; days?: number }]; result: Guarded<{ ok: true } | { note: string }> };
+  'testing:sign-off': { args: [request: { tabId: TabId; root?: string | null; taskId?: string | null; confirmed?: string[] }]; result: Guarded<{ signOff: SignOff } | { note: string; confirm?: SignOffConfirm[] }> };
+  'testing:move-tests': { args: [request: { tabId: TabId; root?: string | null; confirmed: boolean }]; result: Guarded<MovePlan | { moved: number; skipped: string[] } | { note: string }> };
   // The factory: global (Claude folder) and the active tab's project; repo is the one the view showed.
   'factory:get': { args: []; result: Guarded<FactoryState> };
   'factory:save': { args: [request: { scope: FactoryScope; repo: string | null; factory: Factory }]; result: Guarded<FactoryState> };
@@ -345,6 +408,7 @@ export interface InvokeChannels {
   'history:list': { args: []; result: Guarded<HistoryList> };
   'history:search': { args: [request: { query: string }]; result: Guarded<HistorySearchResult> }; // her prompts and Claude's replies, not just titles
   'history:past-summary': { args: []; result: Guarded<PastSessionsSummary> }; // the setup guide's import card
+  'history:pick-up': { args: []; result: Guarded<PickUpSession[]> }; // the launch card's last sessions, none in snapshot runs
   'history:conversation': { args: [request: { sessionId: string; before?: number }]; result: Guarded<ConversationPage> };
   // background: open it in a tab that isn't shown (a reply from History's preview).
   'history:resume': { args: [request: { sessionId: string; confirmFork: boolean; background?: boolean }]; result: Guarded<ResumeResult> };
@@ -366,7 +430,7 @@ export interface InvokeChannels {
 
   'repos:list': { args: [request: { tabId: TabId }]; result: Guarded<ReposList> };
   'repos:open': { args: [request: { tabId: TabId; path?: string; target?: RepoStartTarget }]; result: Guarded<RepoOpenResult> }; // path: an indexed repo; target: any palette row
-  'repos:start': { args: [request: { tabId: TabId; target: RepoStartTarget; agent?: string | null; worktree?: string | null }]; result: Guarded<RepoStartResult> }; // worktree: a name ('' picks one), null for the folder itself
+  'repos:start': { args: [request: { tabId: TabId; target: RepoStartTarget; agent?: string | null; worktree?: string | null; askBefore?: string }]; result: Guarded<RepoStartResult> }; // worktree: a name ('' picks one), null for the folder itself; askBefore: shared/permission-mode.ts
   'repos:agents': { args: []; result: Guarded<{ name: string; description: string }[]> }; // ~/.claude/agents, for Start as
   // Follow a session Petal did not start, read-only, in this window's reader; updates arrive on follow:update.
   'follow:start': { args: [request: { sessionId: string }]; result: Guarded<{ ok: true } | { note: string }> };
@@ -390,6 +454,14 @@ export interface InvokeChannels {
   'reply-image:status': { args: [request: { path: string; cwd: string | null }]; result: Guarded<ReplyImageStatus> };
   'reply-image:reveal': { args: [request: { path: string; cwd: string | null }]; result: Guarded<{ ok: boolean }> };
   'reply-image:open': { args: [request: { path: string; cwd: string | null }]; result: Guarded<{ ok: boolean }> };
+  // A reply's file row (main/reply-files.ts checks each path against what the session's transcript wrote).
+  'reply-files:open': { args: [request: { source: ReviewSource; file: string }]; result: Guarded<ReplyFileAction> };
+  'reply-files:reveal': { args: [request: { source: ReviewSource; file: string }]; result: Guarded<ReplyFileAction> };
+  'reply-files:read': { args: [request: { source: ReviewSource; file: string }]; result: Guarded<ReplyFileRead> };
+  'reply-files:save-copies': { args: [request: { source: ReviewSource; match: ReplyMatch }]; result: Guarded<PutBackCopies> };
+  'reply-files:show-copies': { args: [request: { folder: string }]; result: Guarded<ReplyFileAction> };
+  'reply-files:put-back-plan': { args: [request: { source: ReviewSource; match: ReplyMatch }]; result: Guarded<PutBackPlan> };
+  'reply-files:put-back': { args: [request: { source: ReviewSource; match: ReplyMatch; files: string[] }]; result: Guarded<PutBackDone | { refused: string }> };
   // Code review. summary: which turns changed code, so the reader and History know where a Code review tab goes.
   'code-review:summary': { args: [request: { source: ReviewSource }]; result: Guarded<SessionSummary> };
   // One turn's function cards, cached answers and token estimate, loaded only when she opens its Code review tab.
@@ -421,6 +493,7 @@ export interface SendChannels {
   'renderer:ready': [info: RendererInfo];
   // This window's tabs as needsYou() reads them; main merges every window's report into one lane.
   'waiting:report': [signals: SessionSignals[]];
+  'waiting:hidden': [sessionIds: string[]]; // outside sessions this window stopped following: never badged or notified
   'look:theme': [id: string];
   'look:reading': [id: string];
   'look:cat': [id: string];
@@ -439,6 +512,7 @@ export interface EventChannels {
   'pty:data': { tabId: TabId; data: string };
   'reader:replies': TabReaderUpdate;
   'follow:update': { sessionId: string; live: boolean; update: ReaderUpdate }; // the session this window follows read-only
+  'follow:open': { sessionId: string; title: string; hideTerminal: boolean } | { note: string }; // a petal://follow link from a terminal
   'tab:closed': { tabId: TabId };
   'tab:label': { tabId: TabId; label: string }; // its session got a (new) title after the last reader update
   'session:titles': void; // some open session's title changed; History re-lists
@@ -447,6 +521,7 @@ export interface EventChannels {
   'tabs:new-session': void; // ⌘T: a tab meant for Claude, so her limit applies
   'tabs:close-active': void;
   'tabs:cycle': number;
+  'tabs:go': number; // ⌘1–8 by index; -1 is ⌘9, the last tab
   'tabs:activate': { tabId: TabId };
   'layout:toggle': void;
   'history:toggle': void;
@@ -457,6 +532,7 @@ export interface EventChannels {
   'text-size:step': TextStep; // ⌘= bigger, ⌘- smaller, ⌘0 actual size
   'text-size:changed': Config['text']; // saved in any window; every window follows
   'advanced:changed': boolean; // Customize › Advanced switched in any window; every window follows
+  'calm:changed': Config['calm']; // Customize › Look calm switches saved in any window; every window follows
   'claude:stop': void; // ⌘.: Esc to the active tab's working Claude
   'history:conclusions': void; // a session's conclusion changed since History last listed it
   'customize:open': void;
@@ -467,6 +543,7 @@ export interface EventChannels {
   'shortcuts:toggle': void; // ⌘/ and Help › Keyboard Shortcuts
   'repos:palette': void;
   'library:changed': void; // a run added or updated notes
+  'research:changed': void; // a research file was written
   'lessons:changed': void; // a run kept new lessons
   'conclusion:info-changed': { sessionId: string }; // the Library started or finished reading that session
   'library:backfill': BackfillState; // reading past sessions moved on
@@ -480,6 +557,7 @@ export interface EventChannels {
   'agents:timeline': TimelineUpdate & { agentId: string };
   'waiting:lane': Need[]; // every window's waiting sessions, ranked; the lane, card status and dock count read it
   'waiting:open': Need; // a waiting notification was clicked: show that session (and child)
+  'waiting:next': void; // Shell › Go to Next Waiting
   'activity:changed': void; // the activity feed gained or changed an event
   'factory:jobs-changed': void; // a factory job moved; Factory › Jobs, the Board and the Waiting lane re-read
   'coord:update': CoordView; // a session's task, branch or file clashes changed

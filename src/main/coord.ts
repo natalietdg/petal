@@ -7,7 +7,7 @@ import { send } from './ipc';
 import { claudeFolderAllowed } from './claude-folder';
 import { transcriptPath } from './claude-session';
 import { panelSessions } from './agents-ipc';
-import { repoBranch, repoRoot } from './repo-label';
+import { mainRepoRoot, repoBranch, repoRoot } from './repo-label';
 import { sessionTitleFor } from './session-title';
 import { JsonlTail } from './transcript';
 import { parseEntry } from './transcript-entry';
@@ -185,7 +185,7 @@ async function tickOnce(): Promise<void> {
       if (!tasksByRoot.has(session.root)) tasksByRoot.set(session.root, loadTasks(session.root).tasks);
       session.task = sessionTask(tasksByRoot.get(session.root) ?? [], session.sessionId);
     }
-    const clashes = findClashes(sessions.map((s, i) => ({ sessionId: s.sessionId, name: s.name, root: s.root, edits: logs[i]?.log.edits() ?? [] })), now);
+    const clashes = findClashes(sessions.map((s, i) => ({ sessionId: s.sessionId, name: s.name, root: s.root, repo: mainRepoRoot(live[i]?.cwd), edits: logs[i]?.log.edits() ?? [] })), now);
     for (const session of sessions) session.clashes = clashes.get(session.sessionId) ?? [];
     recordClashes(sessions);
     view = { sessions };

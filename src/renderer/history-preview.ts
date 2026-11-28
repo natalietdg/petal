@@ -16,6 +16,7 @@ import { askThread, liveTab, liveTail, liveThread, paintStatus, replyBox, turnCa
 import { OPEN_THREAD_EVENT } from './open-threads';
 import { paintConclusion } from './conclusion-banner';
 import { infoFor, onInfo } from './conclusion-info';
+import { whereLabel } from './history-where';
 
 // A title that landed while the preview is up: rename it in place instead of reloading the replies.
 export function repaintTitle(): void {
@@ -36,7 +37,8 @@ export async function renderPreview(): Promise<void> {
   const session = selectedSession();
   if (openNote.dataset.sessionId !== session?.sessionId) openNote.replaceChildren(); // the banner speaks for one session
   if (!session) {
-    preview.replaceChildren(el('p', 'status empty', 'Pick a session to preview it.'));
+    const running = document.querySelector('#history .history-running-row') !== null; // history-list.ts's Running now
+    preview.replaceChildren(el('p', 'status empty', running ? 'Pick a session to preview it. The ones running now are at the top of the list.' : 'Pick a session to preview it.'));
     replyDock.replaceChildren();
     return;
   }
@@ -44,8 +46,13 @@ export async function renderPreview(): Promise<void> {
   const head = el('header', 'history-preview-head');
   const titleRow = el('div', 'history-preview-title-row');
   titleRow.append(sessionNameEl('h2', 'history-preview-title', titleOf(session)), favorites.star(session.sessionId, 'history-preview-star'));
-  head.append(titleRow,
-    el('p', 'status', `${session.shortCwd} · ${dayLabel(session.lastAt)} ${timeOf(session.lastAt)}`));
+  const where = whereLabel(session);
+  head.append(titleRow, el('p', 'status', [where, `${dayLabel(session.lastAt)} ${timeOf(session.lastAt)}`].filter(Boolean).join(' · ')));
+  if (session.shortCwd) {
+    const path = el('p', 'history-preview-path', session.shortCwd);
+    path.title = session.cwd ?? '';
+    head.append(path);
+  }
 
   const note = el('p', 'history-note');
   const resume = el('button', 'flow-button resume-button', 'Open');
@@ -75,12 +82,21 @@ export async function renderPreview(): Promise<void> {
   const conclusion = el('div', 'history-conclusion');
   paintSessionConclusion(session, pin, conclusion);
   const body = el('div', 'history-preview-body');
-  preview.replaceChildren(head, pin, body, conclusion);
+  preview.replaceChildren(head, ...stoppedNote(session), pin, body, conclusion);
   preview.dataset.sessionId = session.sessionId; // which session the heading names, for repaintTitle
   replyDock.replaceChildren(...(state.previewMode === 'replies' ? [replyBox(session)] : []));
   notes.bindToggle(notesToggle); // once in the page: the panel forgets toggles that are not
   showNotes(session);
   await Promise.all([renderBody(session, body), fillStrip(session, strip)]);
+}
+
+// Petal's quit note for this session, while the log has not grown since; plain text only.
+function stoppedNote(session: Session): HTMLElement[] {
+  if (!session.resumeNote) return [];
+  const box = el('section', 'history-stopped');
+  box.setAttribute('aria-label', 'Where it stopped');
+  box.append(el('p', 'history-stopped-kicker', `Where it stopped · Petal closed it ${session.resumeNote.when}`), el('p', 'history-stopped-text', session.resumeNote.stopped));
+  return [box];
 }
 
 // A re-list brought a new conclusion: swap the banners only, so her place in the preview stays.

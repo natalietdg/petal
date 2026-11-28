@@ -1,11 +1,13 @@
 // On launch: the newest quit's resume notes, offered once in the reader with each session's "Where it stopped".
+// Also every quit's note by session for History, and the "While you were away" read of open tabs.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { handle } from './ipc';
-import { isSnapshotRun } from './snapshot-mode';
-import { resumeRoot, SESSIONS_FILE } from './resume-notes';
-import { newestUnseen, parseNotedSessions, readNote, stampTime, stoppedText } from './resume-notes-text';
-import type { ResumeNotesSet } from '../shared/ipc';
+import { isSnapshotRun, launchCardsFixture } from './snapshot-mode';
+import { captureTab, resumeRoot, SESSIONS_FILE } from './resume-notes';
+import { awayEntry, awayOrder, newestUnseen, parseNotedSessions, readNote, STAMP_PATTERN, stampTime, stoppedText } from './resume-notes-text';
+import type { AwaySession, ResumeNotesSet } from '../shared/ipc';
+import type { TabSessions } from './tab-session';
 
 const SHOWN_FILE = 'last-shown'; // the stamp last offered, so each quit's notes show once
 
@@ -47,6 +49,54 @@ export async function takeLatest(root = resumeRoot()): Promise<ResumeNotesSet | 
   return { stamp, when: stampTime(stamp), notes: notes.length, sessions: await readSessions(dir, notes) };
 }
 
-export function registerResumeNotesIpc(): void {
+// ── Every quit's notes by session, for History's preview ──
+
+const INDEXED_QUITS = 40; // the newest quit folders read; older notes are long out of date
+const quitCache = new Map<string, ResumeNotesSet['sessions']>(); // a quit folder never changes once written
+
+export interface SessionNote { stamp: string; when: string; stopped: string }
+
+// Each session's newest note across the recent quits.
+export async function notesBySession(root = resumeRoot()): Promise<Map<string, SessionNote>> {
+  const found = new Map<string, SessionNote>();
+  if (isSnapshotRun()) return found;
+  const stamps = (await fs.readdir(root).catch(() => [] as string[])).filter((name) => STAMP_PATTERN.test(name)).sort().reverse().slice(0, INDEXED_QUITS);
+  for (const stamp of stamps) {
+    const dir = path.join(root, stamp);
+    let sessions = quitCache.get(stamp);
+    if (!sessions) {
+      const notes = (await fs.readdir(dir).catch(() => [] as string[])).filter((name) => name.endsWith('.md') && name !== 'index.md');
+      sessions = await readSessions(dir, notes);
+      quitCache.set(stamp, sessions);
+    }
+    for (const { sessionId, stopped } of sessions) {
+      if (!found.has(sessionId) && stopped) found.set(sessionId, { stamp, when: stampTime(stamp), stopped });
+    }
+  }
+  return found;
+}
+
+// ── While you were away: this window's open tabs, read now ──
+
+function awayEntries(sessions: TabSessions, contentsId: number, since: number): AwaySession[] {
+  if (isSnapshotRun()) return launchCardsFixture.away ?? [];
+  if (!Number.isFinite(since)) return [];
+  const entries = [...sessions.values()].filter((tab) => tab.contentsId === contentsId).flatMap((tab) => {
+    const entry = awayEntry({ ...captureTab(tab), waitingOnYou: tab.feed.session?.status === 'waiting' }, since);
+    return entry ? [{ ...entry, tabId: tab.tabId }] : [];
+  });
+  return awayOrder(entries);
+}
+
+export function registerResumeNotesIpc({ sessions }: { sessions: TabSessions }): void {
   handle('resume-notes:latest', () => (isSnapshotRun() ? null : takeLatest())); // keeps a fake home's quits out of every capture
+  handle('resume-notes:away', (event, { since }) => awayEntries(sessions, event.sender.id, Number(since)));
+  // The same entry for one tab, with that tab's own since: the ReturnStrip's "You asked" and what landed.
+  handle('resume-notes:away-tab', (event, { tabId, since }) => {
+    const tab = typeof tabId === 'string' ? sessions.get(`${event.sender.id}:${tabId}`) : undefined;
+    const from = Number(since);
+    if (!tab || !Number.isFinite(from)) return null;
+    const entry = awayEntry({ ...captureTab(tab), waitingOnYou: tab.feed.session?.status === 'waiting' }, from);
+    return entry ? { ...entry, tabId: tab.tabId } : null;
+  });
 }

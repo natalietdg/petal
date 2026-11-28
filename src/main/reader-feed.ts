@@ -10,6 +10,7 @@ import { isClosingConcludePrompt, sameConclusion, type Conclusion } from '../sha
 import { ConcludeWatch } from './conclude-close';
 import { derivedStatus } from './turn-state';
 import { sessionSpend } from './session-spend';
+import { sessionLimit } from './usage-limit-scan';
 import type { FixtureSession } from './snapshot-mode';
 import type { ReaderNotice, ReaderState, ReaderUpdate, Reply, WaitingPrompt } from '../shared/types';
 
@@ -278,6 +279,7 @@ export class ReaderFeed implements ProcessListener {
       conclusion: state === 'none' ? null : this.conclusion,
       notice: live ? this.notice : null,
       spend: state === 'none' || !this.session?.transcript ? null : sessionSpend(this.session.transcript),
+      limit: state === 'none' || !this.session?.transcript ? null : sessionLimit(this.session.transcript),
     });
   }
 

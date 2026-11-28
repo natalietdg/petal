@@ -1,6 +1,6 @@
 // The Testing tab's History list as rows that each say something: what ran, why it ran, what changed since the
 // last run of the same thing, and how long it took. Pure, so vitest covers it and the renderer only draws.
-import { checkStep, isCheckOnly, normalizeCommand, runnerOf, slugId, type PipelineRun, type StageConfig, type TestCase } from './testing';
+import { checkStep, isCheckOnly, normalizeCommand, runnerOf, slugId, totalCount, type PipelineRun, type StageConfig, type TestCase } from './testing';
 
 const TITLE_MAX = 48;
 const PROMPT_MAX = 60;
@@ -20,7 +20,7 @@ export const shortCommand = (command: string, max = TITLE_MAX): string => cut(ch
 export function isNoResult(run: PipelineRun): boolean {
   if (run.state === 'running' || run.stages.length !== 1) return false;
   const [stage] = run.stages;
-  const counted = stage.counts.passed + stage.counts.failed + stage.counts.skipped > 0 || stage.tests.length > 0;
+  const counted = totalCount(stage.counts) > 0 || stage.tests.length > 0;
   return !counted && stage.stageId === null && run.state === 'passed' && !isCheckOnly(checkStep(stage.command));
 }
 
@@ -64,7 +64,7 @@ const nameList = (labels: string[]): string =>
 
 const testsOf = (run: PipelineRun): TestCase[] => run.stages.flatMap((s) => s.tests);
 const failingOf = (run: PipelineRun): TestCase[] => testsOf(run).filter((t) => t.status === 'failed');
-const totalOf = (run: PipelineRun): number => run.totals.passed + run.totals.failed + run.totals.skipped;
+const totalOf = (run: PipelineRun): number => totalCount(run.totals);
 const idOf = (t: TestCase): string => `${t.file}\u0000${t.name}`;
 
 // Failing names are trustworthy when every failure the counts report has a parsed test behind it.
@@ -90,20 +90,30 @@ export function changeSince(run: PipelineRun, prev: PipelineRun | null): string[
     if (more > 0) notes.push(`${more} more failing`);
     if (more < 0) notes.push(`fixed ${-more}`);
   }
-  if (!notes.length && prev.state !== run.state) notes.push(run.state === 'passed' ? 'now passing' : 'now failing');
+  if (!notes.length && prev.state !== run.state && run.state !== 'inconclusive') notes.push(run.state === 'passed' ? 'now passing' : 'now failing');
   return notes;
 }
 
 // The result: counts, else the state; a failure with no parsed tests names its exit code.
 export function resultText(run: PipelineRun): string {
   if (run.state === 'running') return 'Running';
-  const { passed, failed, skipped } = run.totals;
-  if (passed || failed || skipped) return [failed && `${failed} failed`, passed && `${passed} passed`, skipped && `${skipped} skipped`].filter(Boolean).join(' · ');
+  const lead = run.state === 'inconclusive' ? `Inconclusive · ${run.inconclusive ?? 'fewer tests than the last run'}` : '';
+  const counts = countsWords(run);
+  if (lead) return [lead, counts].filter(Boolean).join(' · ');
+  if (counts) return counts;
   if (run.state === 'failed') {
     const code = run.stages.find((s) => s.status === 'failed')?.exitCode;
     return code ? `Failed, exit ${code}` : 'Failed';
   }
   return run.state === 'stopped' ? 'Stopped' : 'Passed';
+}
+
+// "1 failed · 4 passed · 2 flaky · 1 skipped · 1 quarantined"; empty with nothing counted.
+export function countsWords(run: PipelineRun): string {
+  const { passed, failed, skipped } = run.totals;
+  const flaky = run.totals.flaky ?? 0;
+  const quarantined = run.stages.reduce((n, s) => n + (s.quarantined ?? 0), 0);
+  return [failed && `${failed} failed`, passed && `${passed} passed`, flaky && `${flaky} flaky`, skipped && `${skipped} skipped`, quarantined && `${quarantined} quarantined`].filter(Boolean).join(' · ');
 }
 
 // Failing tests inline: the first two and how many more.

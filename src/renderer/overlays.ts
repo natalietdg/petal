@@ -1,8 +1,8 @@
-// History, Customize (with the Workflow tabs), Library, Testing and Open Repo are views over the reader, one at a time.
+// History, Customize (with the Workflow tabs), Library, Research, Testing and Open Repo are views over the reader, one at a time.
 // Opening one closes the others; Esc closes it; the reader and reply box show only when none is open.
 import { byId, focusTerminal } from './dom';
 
-export type OverlayId = 'history' | 'customize' | 'repos' | 'consent' | 'pet-guide' | 'board' | 'shortcuts' | 'library' | 'testing';
+export type OverlayId = 'history' | 'customize' | 'repos' | 'consent' | 'pet-guide' | 'board' | 'shortcuts' | 'library' | 'research' | 'testing';
 
 interface Overlay {
   view: HTMLElement;
@@ -18,6 +18,7 @@ const OVERLAYS: Record<OverlayId, Overlay> = {
   board: { view: byId('board'), button: byId('board-button') }, // also the Sessions pill and ⌘⇧O
   shortcuts: { view: byId('shortcuts') },
   library: { view: byId('library'), button: byId('library-button') },
+  research: { view: byId('research'), button: byId('research-button') },
   testing: { view: byId('testing'), button: byId('testing-button') },
 };
 const reader = byId('reader');

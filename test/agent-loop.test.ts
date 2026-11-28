@@ -2,7 +2,7 @@
 // check on a loop read from disk (old shape too), saving next to the registered agents, and the last round's tokens.
 import { afterEach, describe, expect, it } from 'vitest';
 import { removeTempDirs, tempDir, useTempUserData } from './helpers';
-import { cleanStoredLoop, loopFromAgents, noEvents, rerunOf, roundLabel, roundTokens, stepLoop, unsent, type LoopInputs } from '../src/shared/agent-loop';
+import { cleanStoredLoop, loopFromAgents, loopHeadNote, noEvents, rerunOf, roundLabel, roundTokens, stepLoop, unsent, type LoopInputs } from '../src/shared/agent-loop';
 import { loopsOf, saveLoop } from '../src/main/task-suites';
 import * as store from '../src/main/testing-store';
 import type { AgentAction } from '../src/shared/agent-actions';
@@ -159,5 +159,20 @@ describe('a bug she sent from a failed run', () => {
     expect(cleanStoredLoop(JSON.parse(JSON.stringify(alone)))).toEqual(alone);
     expect(cleanStoredLoop({ ...alone, kind: 'draft', fixerSessionId: null })).toBeNull(); // a draft has its testing agent
     expect(cleanStoredLoop({ ...alone, queue: [{ ...sent, sent: { stage: 'Unit', failure: 'x'.repeat(5000) } }] })?.queue[0]?.sent).toBeUndefined();
+  });
+});
+
+describe('the loop note after Start', () => {
+  const STARTING = 'Quinn and Fixie are starting.';
+  it('says starting only while both still are, then their real state', () => {
+    expect(loopHeadNote(STARTING, [{ name: 'Quinn', state: 'starting', problem: null }, { name: 'Fixie', state: null, problem: null }])).toBe(STARTING);
+    expect(loopHeadNote(STARTING, [{ name: 'Quinn', state: 'working', problem: null }, { name: 'Fixie', state: 'idle', problem: null }])).toBe('Quinn is working. Fixie is idle.');
+  });
+  it('never claims starting next to a resume that failed', () => {
+    const failed = 'Couldn’t resume Fixie’s session. The log is gone.';
+    expect(loopHeadNote(STARTING, [{ name: 'Quinn', state: 'starting', problem: null }, { name: 'Fixie', state: 'ended', problem: failed }])).toBe(`Quinn is starting. ${failed}`);
+  });
+  it('leaves any other note alone', () => {
+    expect(loopHeadNote('Couldn’t start the loop: no suite', [{ name: 'Quinn', state: 'working', problem: null }])).toBe('Couldn’t start the loop: no suite');
   });
 });

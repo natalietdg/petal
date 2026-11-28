@@ -11,7 +11,7 @@ Scenarios come first. The user decides what "done" means: you write new scenario
 
 ## 0. Find the repo's files
 
-The suite lives in Petal, not in the repo: `~/.petal/repos/<repoKey>/`. Every session and worktree of the repo shares that one folder. Work out the path:
+The suite's files live in Petal, not in the repo: `~/.petal/repos/<repoKey>/`. Every session and worktree of the repo shares that one folder. Work out the path:
 
 1. The repo's main checkout is the parent folder of git's common dir:
 
@@ -28,11 +28,16 @@ echo "$HOME/.petal/repos/$(dirname "$(git rev-parse --path-format=absolute --git
 
 - `<suite folder>/suite.json`: the stages Petal runs.
 - `<suite folder>/criteria.md`: scenarios, manual checks and bugs.
-- `<suite folder>/tests/`: the test code, mirroring the repo's test layout.
+- `<suite folder>/tests/`: test code kept in Petal instead of the repo, mirroring the repo's test layout. Only used when `testsInRepo` is off (see below).
 
 Petal's request may name both paths; use those. Create the folder if it is missing. Read both files first if they exist and keep everything that still applies. Lines other sessions wrote stay as they are.
 
-**Never write suite or criteria files inside the repo** (no `.petal/suite.json`, no `.petal/criteria.md`). Test code lives in Petal too: nothing test-related is written in the repo, no test files, configs or fixtures. Tests already committed in the repo stay where they are. Commands still run in the checkout you are in.
+**Never write suite or criteria files inside the repo** (no `.petal/suite.json`, no `.petal/criteria.md`). Commands still run in the checkout you are in. Where test code goes depends on one setting in `suite.json`:
+
+- **Default, `"testsInRepo": true`:** test code goes in the repo, so CI and teammates see it. New tests go in the repo's own test folder, next to its existing tests and following its naming, and run with the repo's own runner config. A new `suite.json` you create gets `"testsInRepo": true`.
+- **Opt-out, `testsInRepo` absent or false:** test code lives in Petal's suite folder (`<suite folder>/tests/`). Nothing test-related is written in the repo, no test files, configs or fixtures. Suites made before this default have no `testsInRepo` key: they stay in this mode, and nothing moves. Tests already committed in the repo stay where they are. Never move files from `<suite folder>/tests/` yourself: Petal's Testing tab has "Move tests into the repo" for that.
+
+Never change `testsInRepo` in an existing `suite.json`; it is her setting. Committing tests is her choice too: Petal never commits, and neither do you.
 
 ## 1. Inspect first
 
@@ -63,9 +68,9 @@ Add scenarios under `## Scenarios` in `criteria.md`. Create the file with `## Sc
 
 Say in a few lines what you will add: runners, stages, which scenarios get tests first, anything to install. Then build it.
 
-- **Where:** test code goes in `<suite folder>/tests/`, mirroring the repo's layout: the repo's `src/refund.test.ts` would be `<suite folder>/tests/src/refund.test.ts`. Source is imported from the checkout, never copied.
+- **Where:** by default (`"testsInRepo": true`), test code goes in the repo (`src/refund.test.ts`, or wherever the repo keeps its tests), and stages run the repo's own test command with its own runner config. With `testsInRepo` off, it goes in `<suite folder>/tests/` instead, mirroring the repo's layout: the repo's `src/refund.test.ts` would be `<suite folder>/tests/src/refund.test.ts`, with source imported from the checkout, never copied, and the suite-folder config below.
 - **Runners:** reuse the repo's runner; add one only when nothing fits.
-- **Config:** a stage runs the repo's runner against `<suite folder>/tests/` with a config kept in the suite folder, whose root is the checkout the stage runs in (`process.cwd()`), so each worktree tests its own code. Never touch the repo's config. For vitest, `<suite folder>/vitest.config.mjs` is a plain object (no imports, so it loads from outside the repo):
+- **Config (`testsInRepo` off):** a stage runs the repo's runner against `<suite folder>/tests/` with a config kept in the suite folder, whose root is the checkout the stage runs in (`process.cwd()`), so each worktree tests its own code. Never touch the repo's config. For vitest, `<suite folder>/vitest.config.mjs` is a plain object (no imports, so it loads from outside the repo):
 
 ```js
 const repo = process.cwd();
@@ -88,11 +93,13 @@ export default {
 ```
 
   Its stage command is `npx vitest run --config <suite folder>/vitest.config.mjs`. Other runners follow the same idea: jest with `--rootDir` on the checkout and `--roots` on the suite's tests, playwright with `testDir` in a suite-folder config, maestro with the flow paths under the suite folder.
-- **Tests:** real inputs and real assertions; no placeholders or snapshot-only tests. Name each test on its scenario's line, one `test:` part per test, naming its path in Petal:
+- **Tests:** real inputs and real assertions; no placeholders or snapshot-only tests. Name each test on its scenario's line, one `test:` part per test, naming its path: repo-relative in the repo, or its path in Petal with `testsInRepo` off:
 
 ```
-- [pass] a refund larger than the amount paid is refused · test: ~/.petal/repos/-home-me-shop-app/tests/src/refund.test.ts::refuses over-refund · ticket: AB#1234 · level: regression
+- [pass] a refund larger than the amount paid is refused · test: src/refund.test.ts::refuses over-refund · ticket: AB#1234 · level: regression
 ```
+
+  With `testsInRepo` off the path is in Petal: `test: ~/.petal/repos/-home-me-shop-app/tests/src/refund.test.ts::refuses over-refund`.
 
   `[pass]` once all its tests pass, `[fail]` while any fails, `[todo]` if you can't test it yet (say why).
 - **Manual checks** (what can't be automated) go under `## Manual`:
@@ -112,7 +119,7 @@ export default {
 Run every stage you touched. Fix setup and test mistakes. When a test fails because the app is wrong, keep the test and record the bug under `## Bugs`; don't fix app code unless the user asked you to:
 
 ```
-- [open] coupon can take the total below zero · test: ~/.petal/repos/-home-me-shop-app/tests/src/checkout/coupon.test.ts::caps at the total · ticket: AB#1234
+- [open] coupon can take the total below zero · test: src/checkout/coupon.test.ts::caps at the total · ticket: AB#1234
   - Steps: add a RM5 item, apply coupon SAVE10
   - Expected: total RM0.00
   - Actual: total -RM5.00
@@ -122,25 +129,30 @@ Run every stage you touched. Fix setup and test mistakes. When a test fails beca
 
 `[fixed]` once its test passes.
 
-**Never delete, skip or weaken a test** (no `.skip`, no removed assertions, no loosened expectations) without the user's say-so. The test lock may refuse it.
+**Never delete, skip or weaken a test** without the user's say-so: no `.skip`, `.only`, `skipIf` or `runIf`, no early `return` on `process.env` at the top of a test, no removed assertions, no strict matcher swapped for a loose one (`toBe` to `toBeDefined`, `toThrow("x")` to `toThrow()`), no assertion comparing a value with itself (`expect(x).toBe(x)`), and no `-u` or `--update-snapshots`. The test lock is on by default and refuses these, in the repo and in the suite folder's `tests/` alike.
+
+Changing what a locked test expects (an `expect` or `assert` line, or its expected value) isn't refused, but Petal asks the user to keep or restore it. So do runner config edits that add retries, ignore or exclude tests, set `passWithNoTests` or `forbidOnly: false`, or change the reporter. Say why in your report.
+
+Never edit `lock.json`, `~/.petal/test-lock.mjs` or the lock's hook in `~/.claude/settings.json`. Only the user turns the lock on or off, in Petal.
 
 ## 5. Hand Petal the suite
 
-Write `suite.json` in the suite folder from step 0, never in the repo: stages in run order, 20 at most, each a short name (60 characters at most), one shell command (one line, run from the repo root) and a level. Keep `keepGoing` and `autoRun` as they are.
+Write `suite.json` in the suite folder from step 0, never in the repo: stages in run order, 20 at most, each a short name (60 characters at most), one shell command (one line, run from the repo root) and a level. Keep `keepGoing`, `autoRun` and `testsInRepo` as they are; a new file starts with `"testsInRepo": true`.
 
 ```json
 {
   "stages": [
     { "name": "Typecheck", "command": "npm run typecheck", "level": "smoke" },
-    { "name": "Unit", "command": "npx vitest run --config ~/.petal/repos/-home-me-shop-app/vitest.config.mjs", "level": "regression" },
+    { "name": "Unit", "command": "npx vitest run", "level": "regression" },
     { "name": "Staging e2e", "command": "npm run e2e:staging", "level": "staging", "optIn": true, "note": "needs VPN and a staging login" }
-  ]
+  ],
+  "testsInRepo": true
 }
 ```
 
-Staging stages are `"optIn": true` with a `note` saying why or what blocks them; Petal never runs them unless the user turns them on. Add stages; don't remove one another session added unless the user asks. Petal shows any change with an Undo.
+Staging stages are `"optIn": true` with a `note` saying why or what blocks them; Petal never runs them unless the user turns them on. Add stages; never remove one: with the test lock on, Petal puts a removed stage back. A stage command changed so it can't fail (`|| true`, `; exit 0`, `--passWithNoTests`) or runs fewer tests (a narrower path, `-t`, `--grep`) waits for the user's Keep or Restore. Petal shows any change with an Undo. A run with fewer tests or stages than the last one shows as Inconclusive, never green.
 
-Never commit. Leave every change for the user to review.
+Never commit. Leave every change for the user to review; committing tests is her choice.
 
 ## 6. Report
 

@@ -9,6 +9,9 @@ export function cycleTarget(order: readonly TabId[], activeId: TabId | null, del
   return order[(order.indexOf(activeId) + delta + order.length) % order.length] ?? null;
 }
 
+// ⌘1–8: the tab at that index; -1 (⌘9): the last tab. Null when there is no such tab.
+export const nthTab = (order: readonly TabId[], index: number): TabId | null => (index < 0 ? order.at(-1) : order[index]) ?? null;
+
 // The tab shown after closing `id`: the one to its right, else its left.
 export function neighbourOf(order: readonly TabId[], id: TabId): TabId | null {
   const index = order.indexOf(id);

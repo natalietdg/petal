@@ -5,10 +5,12 @@ import type { AgentNames, AgentRole } from './agent-names';
 import type { LockRefusal, RestoredFlag } from './test-lock';
 import type { PickSession } from './task-testing';
 import type { QueuedBug } from './bug-queue';
+import type { SignOff } from './testing-trust';
 
-export type TestStatus = 'passed' | 'failed' | 'skipped';
-export type StageStatus = 'waiting' | 'running' | 'passed' | 'failed' | 'skipped' | 'stopped';
-export type RunState = 'running' | 'passed' | 'failed' | 'stopped';
+export type TestStatus = 'passed' | 'failed' | 'skipped' | 'flaky'; // flaky: Playwright passed it only on a retry
+// inconclusive: it passed, but fewer tests or stages ran than last time, so it is never shown as green.
+export type StageStatus = 'waiting' | 'running' | 'passed' | 'failed' | 'skipped' | 'stopped' | 'inconclusive';
+export type RunState = 'running' | 'passed' | 'failed' | 'stopped' | 'inconclusive';
 export type RunBy = 'you' | 'claude';
 
 export interface TestCase {
@@ -17,9 +19,14 @@ export interface TestCase {
   status: TestStatus;
   durationMs: number | null;
   failure?: string; // trimmed failure output
+  line?: number; // where it failed, else where it is defined, when the reporter says
+  source?: string; // its file when `file` is a class or package, so it can be opened and rerun
+  expected?: string; // the expected/received block, untrimmed up to EXPECTED_CAP
+  attachments?: { name: string; path: string }[]; // Playwright's trace, screenshots and video
 }
 
-export interface Counts { passed: number; failed: number; skipped: number }
+export interface Counts { passed: number; failed: number; skipped: number; flaky?: number } // flaky never adds to passed
+export const EXPECTED_CAP = 20_000;
 
 // One stage as she set it up.
 export interface StageConfig { id: string; name: string; command: string }
@@ -43,7 +50,15 @@ export interface StageResult {
   tests: TestCase[];
   output: string; // the end of the output, kept for a failure with no parsed tests
   runner: string | null;
+  inconclusive?: string; // why a pass can't count: "16 fewer tests than the last run"
+  quarantined?: number; // failures set aside in Health; they show, but don't fail the stage
 }
+
+// HEAD when the run ran; dirty: uncommitted changes (null when unknown, as for an older Claude run).
+export interface RunCommit { sha: string; dirty: boolean | null }
+
+// Test files changed since the previous run, and how their tests changed.
+export interface TestChanges { files: string[]; assertions: number; flags: string[] }
 
 export interface SuiteRun {
   id: string;
@@ -59,6 +74,10 @@ export interface SuiteRun {
   cwd?: string; // a Claude run: the folder its command ran in, which files it under a project
   sessionName?: string; // a Claude run: its session's name, added when read, never stored
   taskId?: string | null; // the task its session held when it ran; absent on older runs
+  commit?: RunCommit; // absent on runs from before commits were kept
+  suiteStages?: number; // a run of the whole suite: how many stages the suite had
+  inconclusive?: string; // why the run is inconclusive
+  testChanges?: TestChanges;
 }
 export type PipelineRun = SuiteRun; // the old name, still used outside the renderer
 
@@ -75,7 +94,12 @@ export interface ProjectTesting {
   agentNames?: AgentNames; // her names for the two agents, for every task in the project
   loops?: Record<string, StoredLoop>; // per task: its agents' lanes and bug queue, so they outlive a reload
   autoTasks?: string[]; // tasks Testing made for a session itself, the only ones it may prune
+  quarantined?: string[]; // older builds: tests set aside with no reason or expiry, moved into quarantine on read
+  quarantine?: Quarantine[]; // tests set aside in Health; kept in the main checkout's store
 }
+
+// A test set aside in Health: why, who, when, and when it fails its stage again.
+export interface Quarantine { key: string; reason: string; by: string; at: number; until: number }
 
 export interface AgentRecord { sessionId: string; role: AgentRole }
 
@@ -159,7 +183,12 @@ export interface TestingState {
   tasks: Task[]; // the project's tasks and PRDs; Testing is organised by them
   prds: Prd[];
   sessionTaskId: string | null; // the task held by sessionTab's session, shown first
+  trust: TrustView;
 }
+
+// Quarantined tests (quarantined: the unexpired keys), the latest sign-off, and who would sign, as the Testing tab shows them.
+export interface TrustView { quarantined: string[]; quarantine: Quarantine[]; signOff: SignOff | null; user: string }
+export const NO_TRUST: TrustView = { quarantined: [], quarantine: [], signOff: null, user: '' };
 
 // The test lock as the Testing tab shows it.
 export interface LockView { enabled: boolean; hookPresent: boolean; restored: RestoredFlag[]; refusals: LockRefusal[] } // refusals: the main session's
@@ -183,11 +212,25 @@ export const FIX_PROMPT_CAP = 3000;
 export const OUTPUT_KEEP = 4000;
 
 export const emptyCounts = (): Counts => ({ passed: 0, failed: 0, skipped: 0 });
-export const addCounts = (a: Counts, b: Counts): Counts => ({ passed: a.passed + b.passed, failed: a.failed + b.failed, skipped: a.skipped + b.skipped });
+export const addCounts = (a: Counts, b: Counts): Counts => {
+  const sum: Counts = { passed: a.passed + b.passed, failed: a.failed + b.failed, skipped: a.skipped + b.skipped };
+  const flaky = (a.flaky ?? 0) + (b.flaky ?? 0);
+  return flaky ? { ...sum, flaky } : sum;
+};
+export const totalCount = (c: Counts): number => c.passed + c.failed + c.skipped + (c.flaky ?? 0);
+
+// A stage that parsed no per-test results: its pills would read 0 · 0 · 0, so the bar says so in words instead.
+export const noPerTestResults = (c: Counts): boolean => totalCount(c) === 0;
+
+// "tests/e2e/fixtures/cart.spec.ts" -> "cart.spec.ts"; the full path goes in the hover.
+export const lastPathPart = (file: string): string => file.split('/').filter(Boolean).pop() ?? file;
 
 export function countTests(tests: TestCase[]): Counts {
   const counts = emptyCounts();
-  for (const test of tests) counts[test.status] += 1;
+  for (const test of tests) {
+    if (test.status === 'flaky') counts.flaky = (counts.flaky ?? 0) + 1;
+    else counts[test.status] += 1;
+  }
   return counts;
 }
 
@@ -260,7 +303,7 @@ export interface TestGroup { file: string; tests: TestCase[]; counts: Counts; fa
 export function groupByFile(tests: TestCase[]): TestGroup[] {
   const groups = new Map<string, TestCase[]>();
   for (const test of tests) groups.set(test.file, [...(groups.get(test.file) ?? []), test]);
-  const rank: Record<TestStatus, number> = { failed: 0, passed: 1, skipped: 2 };
+  const rank: Record<TestStatus, number> = { failed: 0, flaky: 1, passed: 2, skipped: 3 };
   const list = [...groups].map(([file, members]) => {
     const sorted = members.map((t, i) => ({ t, i })).sort((a, b) => rank[a.t.status] - rank[b.t.status] || a.i - b.i).map((x) => x.t);
     const counts = countTests(members);
@@ -307,6 +350,7 @@ export function runStateOf(stages: StageResult[]): RunState {
   if (stages.some((s) => s.status === 'running' || s.status === 'waiting')) return 'running';
   if (stages.some((s) => s.status === 'failed')) return 'failed';
   if (stages.some((s) => s.status === 'stopped')) return 'stopped';
+  if (stages.some((s) => s.status === 'inconclusive')) return 'inconclusive';
   return 'passed';
 }
 

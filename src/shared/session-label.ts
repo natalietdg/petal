@@ -35,3 +35,25 @@ export function sessionLabelText(fullTitle: string): string {
   const title = fullTitle.trim();
   return title.length > SESSION_LABEL_MAX ? `${title.slice(0, SESSION_LABEL_MAX - 1).trimEnd()}…` : title;
 }
+
+// A narrow tab: the title's first words, then the repo ("plan the migration · schema-work"); the full title stays in the hover.
+export function shortTabLabel(repo: string | null | undefined, fullTitle: string, words = 3): { words: string; repo: string } {
+  return { words: fullTitle.trim().split(/\s+/).filter(Boolean).slice(0, words).join(' '), repo: repo?.trim() ?? '' };
+}
+
+// Openers that say nothing about the work: "can you", "please", "should we", "ok so".
+const FILLER = /^(?:(?:ok(?:ay)?|so|hey|hi|now|then|also|and|pls|please|can|could|would|will|should|shall|you|we|i|let'?s|lets|want|need|to|just|quickly|maybe)\b[\s,]*)+/i;
+export const ASK_LABEL_WORDS = 4;
+
+// A narrow tab's words: the first meaningful words of her last ask ("should Petal ship to /Applications" → "Petal ship to /Applications"),
+// else the title's. The repo and the full title go in the hover.
+export function askTabLabel(lastAsk: string, fullTitle: string, words = ASK_LABEL_WORDS): string {
+  const flat = flatWords(lastAsk);
+  const meaningful = flat.replace(FILLER, '').trim() || flat;
+  const source = meaningful || flatWords(fullTitle);
+  return source.split(' ').filter(Boolean).slice(0, words).join(' ');
+}
+
+function flatWords(text: string): string {
+  return stripPasted(text).replace(/[`*_#>]/g, '').replace(/\s+/g, ' ').trim();
+}

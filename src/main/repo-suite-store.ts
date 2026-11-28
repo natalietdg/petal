@@ -11,8 +11,10 @@ import { repoDirShown } from './petal-repos';
 import * as store from './testing-store';
 import {
   LEGACY_SUITES_DIR, SUITE_FILE_BYTES, SUITE_NAME, isTaskId, mergeSuites, parseSuiteText, suiteText, takeSuiteFile, writtenRecord,
-  type RepoSuite, type RepoSuiteView, type SuiteFileNow,
+  type RepoSuite, type RepoSuiteView, type SuiteFileNow, type SuiteRecord,
 } from '../shared/repo-suite';
+import { SUITE_FILE, SUITE_STAGE_REMOVED, dropUnconfirmed, flagRestored, loadManifest } from './test-lock';
+import { loosensStage } from '../shared/test-config-guard';
 
 const homes = new Map<string, string>(); // checkout root -> its main checkout
 
@@ -119,10 +121,53 @@ export function syncSuite(root: string): RepoSuiteView {
   const file = readCappedFile(suiteFile(home));
   const after = takeSuiteFile(before, file);
   if (after && JSON.stringify(after) !== JSON.stringify(before)) store.save({ ...data, repoSuite: after });
+  if (restoreRemovedStages(root, before?.good ?? null, after)) return syncSuite(root);
   return {
     suite: after?.good ?? null, change: after?.change ?? null, problem: after?.problem ?? null,
     home, dir: suiteDir(home), shownDir: repoDirShown(home), ...(file.at ? { at: file.at } : {}),
   };
+}
+
+// With the lock on, a session's change that drops stages counts as weakening: they go back, with a Restored line.
+// A stage whose command can't fail now, or runs fewer tests, asks Keep or Restore instead.
+// Her own edits come through writeSuite and never land here.
+function restoreRemovedStages(root: string, was: RepoSuite | null, after: SuiteRecord | null): boolean {
+  if (!was || !after || after.problem || after.good === was || !loadManifest(root).enabled) return false;
+  askLoosenedStages(root, was, after.good);
+  const removed = was.stages.filter((s) => !after.good?.stages.some((n) => n.name === s.name));
+  if (!removed.length) return false;
+  writeSuite(root, mergeSuites(after.good, was));
+  flagRestored(root, { path: 'suite.json', at: Date.now(), taskId: null, by: 'main', why: SUITE_STAGE_REMOVED });
+  return true;
+}
+
+// Each stage, matched by id, whose command loosened: one suite.json question holding the commands Restore puts back.
+function askLoosenedStages(root: string, was: RepoSuite, now: RepoSuite | null): void {
+  const loosened = (now?.stages ?? []).flatMap((stage) => {
+    const old = was.stages.find((s) => s.id === stage.id);
+    const why = old && old.command !== stage.command ? loosensStage(old.command, stage.command) : null;
+    return old && why ? [{ name: stage.name, why, id: stage.id, command: old.command }] : [];
+  });
+  if (!loosened.length) return;
+  const waiting = loadManifest(root).restored.find((f) => f.by === 'unconfirmed' && f.path === SUITE_FILE);
+  const stages = [...(waiting?.stages ?? []).filter((s) => !loosened.some((l) => l.id === s.id)), ...loosened.map(({ id, command }) => ({ id, command }))];
+  if (waiting) dropUnconfirmed(root, SUITE_FILE);
+  const why = loosened.map((l) => `stage ${l.name} ${l.why}`).join(' · ');
+  flagRestored(root, { path: SUITE_FILE, at: Date.now(), taskId: null, by: 'unconfirmed', why, stages });
+}
+
+// Her answer to a suite.json question: Restore puts each stage's earlier command back, Keep takes the change. Null when done.
+export function resolveStageQuestion(root: string, keep: boolean): string | null {
+  const flag = loadManifest(root).restored.find((f) => f.by === 'unconfirmed' && f.path === SUITE_FILE);
+  if (!flag) return 'That change was already handled.';
+  if (!keep) {
+    const suite = syncSuite(root).suite;
+    if (!suite) return 'The suite is gone, so there is nothing to restore.';
+    const previous = new Map((flag.stages ?? []).map((s) => [s.id, s.command]));
+    writeSuite(root, { ...suite, stages: suite.stages.map((s) => (previous.has(s.id) ? { ...s, command: previous.get(s.id) as string } : s)) });
+  }
+  dropUnconfirmed(root, SUITE_FILE);
+  return null;
 }
 
 // Her edit, a seed or an Undo: the file is written (or removed for no suite) and remembered as taken.

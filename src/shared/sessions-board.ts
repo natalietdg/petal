@@ -1,6 +1,8 @@
 // The Sessions board's card model: one card per open Claude session, its status, digest, order and filter.
 import { codeFenceTracker, newestStatus, type StatusLines } from './status-lines';
 import { conclusionGist, type Conclusion } from './conclusion';
+import { lastAskOf, newestNext } from './your-move';
+import type { SessionSpend } from './session-spend';
 
 export type BoardStatus = 'waiting' | 'working' | 'idle' | 'concluded';
 export type BoardFilter = 'all' | 'waiting' | 'working' | 'idle';
@@ -14,6 +16,8 @@ export interface ReplyDigest {
   headline: string;
   lines: StatusLines;
   at: number | null; // when the newest reply was written
+  ask?: string; // her newest prompt, one line (the same lastAsk the tab and the ReturnStrip show)
+  next?: string; // the newest reply's own Next line; an older reply's Next is stale
 }
 
 // Main's extra read for a session in another window (the tabs here have it already).
@@ -39,6 +43,7 @@ export interface BoardSource {
   agents: number;
   starred: boolean;
   newTokens?: number | null;
+  context?: SessionSpend | null; // how full its context is, from Petal's count of the transcript
   outside?: boolean; // started in another app: clicking follows it read-only
 }
 
@@ -72,15 +77,24 @@ const timeOf = (iso: string | null | undefined): number | null => {
 };
 
 // Replies newest first: the newest one's headline, and status lines from the newest that has any.
-export function digestReplies(newestFirst: readonly { markdown: string; timestamp?: string | undefined }[]): ReplyDigest {
+// waiting: her prompts Claude hasn't answered yet, oldest first; the newest of them is her ask.
+export function digestReplies(newestFirst: readonly { markdown: string; timestamp?: string | undefined; prompt?: string }[], waiting: readonly { prompt: string }[] = []): ReplyDigest {
   const newest = newestFirst[0];
-  if (!newest) return EMPTY_DIGEST;
+  const ask = lastAskOf({ waiting, replies: newestFirst.map((r) => ({ prompt: r.prompt ?? '' })) });
+  if (!newest) return ask ? { ...EMPTY_DIGEST, ask } : EMPTY_DIGEST;
+  const next = newestNext(newestFirst);
   return {
     headline: replyHeadline(newest.markdown),
     lines: newestStatus(newestFirst.map((r) => r.markdown)) ?? {},
     at: timeOf(newest.timestamp),
+    ...(ask ? { ask } : {}),
+    ...(next ? { next } : {}),
   };
 }
+
+// "On it.", "Got it": a reply that only acknowledges, which says nothing on a card.
+const ACKNOWLEDGEMENT = /^(on it|ok(ay)?|sure|got it|will do|done|looking( into it)?|working on it|on it now|right away)[.!]?$/i;
+export const isAcknowledgement = (headline: string): boolean => ACKNOWLEDGEMENT.test(headline.trim());
 
 // Waiting beats Working (a prompt on screen stops the turn); concluded only while nothing came after the conclude.
 export function boardStatus({ busy, asking, conclusion, digest }: Pick<BoardSource, 'busy' | 'asking' | 'conclusion' | 'digest'>): BoardStatus {
@@ -89,6 +103,25 @@ export function boardStatus({ busy, asking, conclusion, digest }: Pick<BoardSour
   const concludedAt = timeOf(conclusion?.at);
   if (conclusion && (digest.at === null || concludedAt === null || digest.at <= concludedAt)) return 'concluded';
   return 'idle';
+}
+
+type LiveSession = { sessionId: string; busy: boolean };
+
+// The one set the pill and the Board count: this window's live tabs first (their busy wins), then every other live session.
+export function mergeLive(tabSessions: readonly LiveSession[], live: readonly LiveSession[], hidden: ReadonlySet<string> = new Set()): LiveSession[] {
+  const seen = new Set<string>();
+  return [...tabSessions, ...live].filter((s) => {
+    if (seen.has(s.sessionId) || hidden.has(s.sessionId)) return false;
+    seen.add(s.sessionId);
+    return true;
+  });
+}
+
+// Open, waiting on her and busy, counted the way Board cards are: waiting beats busy.
+export function sessionTally(sessions: readonly LiveSession[], isWaiting: (sessionId: string) => boolean): { total: number; waiting: number; busy: number } {
+  const waiting = sessions.filter((s) => isWaiting(s.sessionId)).length;
+  const busy = sessions.filter((s) => s.busy && !isWaiting(s.sessionId)).length;
+  return { total: sessions.length, waiting, busy };
 }
 
 export function toCard(source: BoardSource): BoardCard {
@@ -148,3 +181,19 @@ export function boardSections({ cards, waiting, headless }: { cards: readonly Bo
 // The newer of the session file's update and its newest reply.
 export const lastUpdate = (...times: (number | null | undefined)[]): number | null =>
   times.reduce<number | null>((max, t) => (t && (!max || t > max) ? t : max), null);
+
+export const IDLE_FOLD_MS = 30 * 60_000; // idle this long with nothing next: folded into "N idle · show"
+const NOTHING_NEXT = /^(nothing( pending| next)?|none|n\/a|-+)\.?$/i;
+
+// A card she can stop looking at: idle or concluded for over 30 minutes, with no Next line still pending.
+export function foldsIdle(card: Pick<BoardCard, 'status' | 'updatedAt' | 'digest'>, now: number): boolean {
+  if (card.status !== 'idle' && card.status !== 'concluded') return false;
+  if (card.updatedAt === null || now - card.updatedAt <= IDLE_FOLD_MS) return false;
+  const next = card.digest.lines.next?.trim() ?? '';
+  return !next || NOTHING_NEXT.test(next);
+}
+
+// A repo group's cards, split into the ones shown and the ones folded away.
+export function foldIdle<T extends Pick<BoardCard, 'status' | 'updatedAt' | 'digest'>>(cards: readonly T[], now: number): { shown: T[]; folded: T[] } {
+  return { shown: cards.filter((c) => !foldsIdle(c, now)), folded: cards.filter((c) => foldsIdle(c, now)) };
+}

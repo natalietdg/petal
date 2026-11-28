@@ -124,6 +124,7 @@ const PIN = (scroller: string, pin: string, full: string, content: string) => `(
   const sr = s.getBoundingClientRect();
   const pr = p.getBoundingClientRect();
   const fr = f?.getBoundingClientRect();
+  const tail = parseFloat(getComputedStyle(f?.parentElement?.closest('.reader-column, .history-preview') ?? s).paddingBottom) || 0;
   const gist = p.querySelector('.conclusion-gist');
   return {
     shown: true, gist: gist.textContent, when: p.querySelector('.conclusion-when').textContent, title: p.querySelector('.conclusion-title')?.textContent ?? '',
@@ -133,7 +134,8 @@ const PIN = (scroller: string, pin: string, full: string, content: string) => `(
     fullLabels: f ? [...f.querySelectorAll('.conclusion-label')].filter(shown).map((e) => e.textContent) : [],
     fullInView: Boolean(fr) && fr.top >= slot.bottom - 1 && fr.bottom <= sr.bottom + 1, // wholly visible, none of it under the pin
     // Taller than the room under the pin (the This session line adds a row): it fills that room instead, its top or its end showing.
-    fullFills: Boolean(fr) && fr.height > sr.bottom - slot.bottom + 1 && fr.top < sr.bottom && fr.bottom > slot.bottom,
+    // The column's bottom padding counts against the room: a banner within that much of filling it can't sit wholly under the pin.
+    fullFills: Boolean(fr) && fr.height > sr.bottom - slot.bottom - tail + 1 && fr.top < sr.bottom && fr.bottom > slot.bottom,
     fullTopUnderPin: Boolean(fr) && fr.top >= slot.bottom - 1 && fr.top < sr.bottom,
   };
 })()`;
@@ -278,6 +280,19 @@ export async function conclusionCheck(kit: Kit, win: BrowserWindow, fixture: str
     const narrowLines = [await js(LINE('#reader-conclusion')), await js(LINE('#reader-conclusion-pin'))] as LineState[];
     check(narrowLines.every((l) => l.shown && (l.overflow ?? 99) <= 1) && (narrowLines[1].height ?? 99) <= 26, `800px: the This session line fits, the pinned one stays one line: ${JSON.stringify(narrowLines)}`);
     await toTop();
+    // One Concluded banner on screen: with the full banner in view, the pinned summary steps aside (it keeps its room).
+    const onScreen = await waitFor(async () => {
+      const seen: { visible: number; covered: boolean } = await js(`(() => {
+        const view = document.getElementById('reader').getBoundingClientRect();
+        const visible = [...document.querySelectorAll('#reader .conclusion-banner')].filter((b) => {
+          const r = b.getBoundingClientRect();
+          return r.height > 0 && r.bottom > view.top && r.top < view.bottom && getComputedStyle(b).visibility !== 'hidden';
+        }).length;
+        return { visible, covered: document.getElementById('reader-conclusion-pin').classList.contains('pin-covered') };
+      })()`);
+      return seen.visible === 1 ? seen : null;
+    }, 3000);
+    check(onScreen?.covered, `800px: one Concluded banner on screen, the summary steps aside: ${JSON.stringify(onScreen)}`);
     await capture('conclusion-reader-800');
 
     // History: the row's mark and gist, the preview's banner; latest conclude wins, a sentence starting with conclude doesn't count.
@@ -350,6 +365,7 @@ const BANNERS = `(() => {
   const style = getComputedStyle(bar);
   return {
     bar: shown(bar), text: bar.textContent, expanded: bar.getAttribute('aria-expanded'), controls: bar.getAttribute('aria-controls'),
+    namesShown: shown(bar.querySelector('.banners-names')),
     oneLine: bar.getBoundingClientRect().height - parseFloat(style.paddingTop) <= parseFloat(style.lineHeight) * 1.4,
     stripRows: [...document.querySelectorAll('#reader-status-strip .status-text')].filter(shown).length, // rows are display: contents, so count their text
     pin: shown(document.querySelector('#reader-conclusion-pin .conclusion-summary')),
@@ -379,12 +395,13 @@ async function bannersAndFocusCheck(kit: Kit, win: BrowserWindow, fixture: strin
 
   await js("PastelTerm.readerBanners.setCollapsed(false)");
   // A "conclude: note" turn keeps the conclusion newest (a later reply unpins it) without closing the session.
-  appendTurns(fixture, turn('conclude: banners', `Banner work.\n\n**Doing:** folding the banners.\n**Recommend:** keep one bar.\n**Next:** check focus.\n\n${block(SECOND)}`));
+  // The lines sit one reply back: the strip shows only the newest reply's lines, so an older reply's never fill it (stale).
+  appendTurns(fixture, [...turn('banner prep', 'Banner prep.\n\n**Doing:** folding the banners.\n**Recommend:** keep one bar.\n**Next:** check focus.'), ...turn('conclude: banners', `Banner work.\n\n${block(SECOND)}`)]);
   // Wait for this turn itself: before it lands, an older reply's strip (and its Loop bar) is still the newest.
   await waitFor(async () => (await js("document.getElementById('latest').innerText")).includes('Banner work.'), 8000);
-  const open = await waitFor(async () => { const b = await banners(); return b.bar && b.stripRows === 3 && b.pin ? b : null; }, 8000);
-  check(open && open.text === 'Doing · Recommend · Next · Conclusion▾' && open.expanded === 'true' && open.controls === 'reader-status-strip reader-conclusion-pin',
-    `expanded: bar names what it folds, strip and pin shown: ${JSON.stringify(open)}`);
+  const open = await waitFor(async () => { const b = await banners(); return b.bar && b.pin ? b : null; }, 8000);
+  check(open && open.text === 'Conclusion▾' && open.stripRows === 0 && !open.namesShown && open.expanded === 'true' && open.controls === 'reader-conclusion-pin',
+    `expanded: the pin shown, no older reply's lines in the strip, the bar's names hidden: ${JSON.stringify(open)}`);
 
   // Click folds both to the one-line bar, and the choice is saved.
   await js("document.getElementById('reader-banners-bar').click()");
@@ -403,7 +420,7 @@ async function bannersAndFocusCheck(kit: Kit, win: BrowserWindow, fixture: strin
   await js("document.getElementById('reader-banners-bar').focus()");
   key('Space');
   const spaced = await waitFor(async () => { const b = await banners(); return b.expanded === 'true' ? b : null; }, 2000);
-  check(spaced && spaced.stripRows === 3 && spaced.pin && spaced.focused, `Space expands: ${JSON.stringify(spaced)}`);
+  check(spaced && spaced.pin && spaced.focused, `Space expands: ${JSON.stringify(spaced)}`);
   // Enter activates a button on its keypress, which needs the char event too.
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
   win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });

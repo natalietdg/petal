@@ -1,7 +1,7 @@
 // Turns test runner output into tests and counts: machine reports first (Jest-style JSON, Playwright JSON,
 // JUnit XML, go test -json), then the summary lines each runner prints, for runs Petal didn't add a reporter to.
 import path from 'node:path';
-import { countTests, emptyCounts, OUTPUT_KEEP, trimOutput, type Counts, type TestCase, type TestStatus } from '../shared/testing';
+import { countTests, emptyCounts, EXPECTED_CAP, OUTPUT_KEEP, trimOutput, type Counts, type TestCase, type TestStatus } from '../shared/testing';
 
 export interface Parsed {
   runner: string | null;
@@ -26,12 +26,43 @@ const relativeTo = (root: string | null, file: string): string => {
 const failure = (text: string): string | undefined => (text.trim() ? trimOutput(stripAnsi(text), FAILURE_CAP) : undefined);
 const ms = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null);
 
+// The expected/received block of a failure, whole up to a cap: from its "Expected" line to the stack.
+export function expectedBlock(text: string): string | undefined {
+  const lines = stripAnsi(text).split('\n');
+  const start = lines.findIndex((l) => /^\s*(?:[-+]\s*)?Expected\b|^\s*- Expected\b/.test(l));
+  if (start < 0) return undefined;
+  const end = lines.findIndex((l, i) => i > start && /^\s+at\s|^\s*\d+\s*\|/.test(l));
+  const block = lines.slice(start, end < 0 ? undefined : end).join('\n').trimEnd();
+  return block ? block.slice(0, EXPECTED_CAP) : undefined;
+}
+
+// The line in this test file a stack points at ("at /x/src/a.test.ts:13:25", "src/a.test.ts:11:25)", "tests/test_a.py:14: ").
+export function lineIn(text: string, file: string): number | undefined {
+  const base = path.basename(file);
+  for (const m of stripAnsi(text).matchAll(/([^\s()'"]+?):(\d+)(?::\d+|: )/g)) {
+    const at = m[1].replace(/^file:\/\//, '');
+    if (at === file || at.endsWith(`/${file}`) || file.endsWith(`/${at}`) || path.basename(at) === base) return Number(m[2]);
+  }
+  return undefined;
+}
+
+// "tests/test_auth.py:14: AssertionError" in pytest's failure text: the file a class-named test lives in.
+const sourceIn = (text: string): { source: string; line: number } | null => {
+  const m = /^([\w./-]+\.\w+):(\d+): \w*(?:Error|Exception|Failed)/m.exec(stripAnsi(text));
+  return m ? { source: m[1], line: Number(m[2]) } : null;
+};
+
 // ---- Jest and Vitest share the Jest JSON shape: testResults[].assertionResults[].
-interface JestAssertion { ancestorTitles?: string[]; title?: string; fullName?: string; status?: string; duration?: number | null; failureMessages?: string[] }
+// invocations and retryReasons: Jest's retries. Vitest keeps each retry's error in failureMessages, even when it passes.
+interface JestAssertion { ancestorTitles?: string[]; title?: string; fullName?: string; status?: string; duration?: number | null; failureMessages?: string[]; location?: { line?: number } | null; invocations?: number; retryReasons?: string[] }
 interface JestFile { name?: string; testFilePath?: string; assertionResults?: JestAssertion[]; message?: string; status?: string; startTime?: number; endTime?: number }
 interface JestReport { testResults?: JestFile[]; startTime?: number }
 
-const jestStatus = (status: string | undefined): TestStatus => (status === 'passed' ? 'passed' : status === 'failed' ? 'failed' : 'skipped');
+// A pass after a retry is flaky, not passed.
+const jestStatus = (a: JestAssertion): TestStatus => {
+  if (a.status === 'passed') return (a.invocations ?? 1) > 1 || a.retryReasons?.length || a.failureMessages?.length ? 'flaky' : 'passed';
+  return a.status === 'failed' ? 'failed' : 'skipped';
+};
 
 export function parseJestJson(text: string, root: string | null, runner = 'jest'): Parsed {
   const report = JSON.parse(text) as JestReport;
@@ -45,8 +76,14 @@ export function parseJestJson(text: string, root: string | null, runner = 'jest'
     if (!assertions.length && file.status === 'failed') tests.push({ name: 'file failed to run', file: name, status: 'failed', durationMs: null, failure: failure(file.message ?? '') });
     for (const a of assertions) {
       const title = [...(a.ancestorTitles ?? []), a.title ?? ''].filter(Boolean).join(' > ') || a.fullName || 'test';
-      const status = jestStatus(a.status);
-      tests.push({ name: title, file: name, status, durationMs: ms(a.duration), ...(status === 'failed' ? { failure: failure((a.failureMessages ?? []).join('\n')) } : {}) });
+      const status = jestStatus(a);
+      const raw = (a.failureMessages ?? []).join('\n');
+      const line = status === 'failed' ? lineIn(raw, file.name ?? name) ?? a.location?.line : a.location?.line;
+      const expected = status === 'failed' ? expectedBlock(raw) : undefined;
+      tests.push({
+        name: title, file: name, status, durationMs: ms(a.duration), ...(line ? { line } : {}),
+        ...(status === 'failed' ? { failure: failure(raw), ...(expected ? { expected } : {}) } : {}),
+      });
     }
   }
   const durationMs = report.startTime && end > report.startTime ? Math.round(end - report.startTime) : null;
@@ -54,13 +91,14 @@ export function parseJestJson(text: string, root: string | null, runner = 'jest'
 }
 
 // ---- Playwright JSON: suites nest, specs hold tests per project, each with results per retry.
-interface PwResult { status?: string; duration?: number; error?: { message?: string; stack?: string }; errors?: { message?: string }[] }
+interface PwLocation { file?: string; line?: number }
+interface PwResult { status?: string; duration?: number; error?: { message?: string; stack?: string; location?: PwLocation }; errors?: { message?: string; location?: PwLocation }[]; attachments?: { name?: string; path?: string }[] }
 interface PwTest { projectName?: string; status?: string; results?: PwResult[] }
-interface PwSpec { title?: string; file?: string; tests?: PwTest[] }
+interface PwSpec { title?: string; file?: string; line?: number; tests?: PwTest[] }
 interface PwSuite { title?: string; file?: string; specs?: PwSpec[]; suites?: PwSuite[] }
 interface PwReport { suites?: PwSuite[]; stats?: { duration?: number } }
 
-export function parsePlaywrightJson(text: string): Parsed {
+export function parsePlaywrightJson(text: string, root: string | null = null): Parsed {
   const report = JSON.parse(text) as PwReport;
   const tests: TestCase[] = [];
   const walk = (suite: PwSuite, titles: string[], file: string) => {
@@ -69,10 +107,17 @@ export function parsePlaywrightJson(text: string): Parsed {
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests ?? []) {
         const last = test.results?.at(-1);
-        const status: TestStatus = test.status === 'skipped' ? 'skipped' : test.status === 'unexpected' ? 'failed' : 'passed';
+        const status: TestStatus = test.status === 'skipped' ? 'skipped' : test.status === 'unexpected' ? 'failed' : test.status === 'flaky' ? 'flaky' : 'passed';
         const project = test.projectName ? `[${test.projectName}] ` : '';
         const message = last?.error?.message ?? last?.errors?.map((e) => e.message ?? '').join('\n') ?? '';
-        tests.push({ name: `${project}${[...own, spec.title ?? 'test'].join(' > ')}`, file: spec.file ?? here, status, durationMs: ms(last?.duration), ...(status === 'failed' ? { failure: failure(message) } : {}) });
+        const where = last?.error?.location ?? last?.errors?.find((e) => e.location)?.location;
+        const line = status === 'failed' ? where?.line ?? spec.line : spec.line;
+        const attachments = (test.results ?? []).flatMap((r) => r.attachments ?? []).filter((a): a is { name: string; path: string } => typeof a.path === 'string' && typeof a.name === 'string').map((a) => ({ name: a.name, path: relativeTo(root, a.path) }));
+        const expected = status === 'failed' ? expectedBlock(message) : undefined;
+        tests.push({
+          name: `${project}${[...own, spec.title ?? 'test'].join(' > ')}`, file: spec.file ?? here, status, durationMs: ms(last?.duration), ...(line ? { line } : {}),
+          ...(status === 'failed' ? { failure: failure(message), ...(expected ? { expected } : {}) } : {}), ...(attachments.length ? { attachments } : {}),
+        });
       }
     }
     for (const child of suite.suites ?? []) walk(child, own, here);
@@ -95,8 +140,11 @@ const attrs = (tag: string): Record<string, string> => {
   return out;
 };
 
+// A testcase listed twice in one suite is one test run again (pytest-rerunfailures writes each attempt); it is flaky
+// when its last attempt passed. Surefire's <flakyFailure>/<flakyError> mark a pass on retry too.
 export function parseJUnit(xml: string, runner: string | null): Parsed {
   const tests: TestCase[] = [];
+  const seen = new Map<string, number>(); // group + name -> index in tests
   let durationMs = 0;
   for (const suite of xml.matchAll(/<testsuite\b([^>]*?)(\/>|>([\s\S]*?)<\/testsuite>)/g)) {
     const suiteAttrs = attrs(suite[1]);
@@ -106,10 +154,21 @@ export function parseJUnit(xml: string, runner: string | null): Parsed {
       const body = c[3] ?? '';
       const bad = /<(failure|error)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/.exec(body);
       const skipped = /<skipped\b/.test(body);
-      const status: TestStatus = bad ? 'failed' : skipped ? 'skipped' : 'passed';
+      const retried = /<(?:flakyFailure|flakyError|rerunFailure|rerunError)\b/.test(body);
+      const status: TestStatus = bad ? 'failed' : skipped ? 'skipped' : retried ? 'flaky' : 'passed';
       const message = bad ? [attrs(bad[2]).message ?? '', decode(bad[4] ?? '')].filter(Boolean).join('\n') : '';
       const group = a.file || a.classname || suiteAttrs.name || 'tests';
-      tests.push({ name: a.name || 'test', file: group, status, durationMs: a.time ? Math.round(Number(a.time) * 1000) : null, ...(bad ? { failure: failure(message) } : {}) });
+      const found = bad ? sourceIn(message) : null; // pytest names a class; its failure names the file
+      const line = Number(a.line) || found?.line;
+      const expected = bad ? expectedBlock(message) : undefined;
+      const test: TestCase = {
+        name: a.name || 'test', file: group, status, durationMs: a.time ? Math.round(Number(a.time) * 1000) : null, ...(line ? { line } : {}),
+        ...(!a.file && found ? { source: found.source } : {}), ...(bad ? { failure: failure(message), ...(expected ? { expected } : {}) } : {}),
+      };
+      const key = `${suiteAttrs.name ?? ''}\u0000${group}\u0000${test.name}`;
+      const earlier = seen.get(key);
+      if (earlier === undefined) { seen.set(key, tests.length); tests.push(test); continue; }
+      tests[earlier] = status === 'passed' || status === 'flaky' ? { ...test, status: 'flaky' } : test;
     }
   }
   return { runner, tests, counts: countTests(tests), durationMs: durationMs || null };
@@ -227,22 +286,61 @@ function cargoText(out: string): Parsed | null {
   return { runner: 'cargo', tests: failingRows(names, out), counts, durationMs: null };
 }
 
+const sumAll = (re: RegExp, text: string): number => [...text.matchAll(re)].reduce((n, m) => n + Number(m[1]), 0);
+
+// Mocha's "N passing / N failing / N pending" blocks. Cypress prints one block per spec, so every block is summed.
 function mochaText(out: string): Parsed | null {
-  if (!/^\s+\d+ passing\b/m.test(out)) return null;
-  const counts = { passed: num(/^\s+(\d+) passing/m, out), failed: num(/^\s+(\d+) failing/m, out), skipped: num(/^\s+(\d+) pending/m, out) };
+  if (!/^\s+\d+ (passing|failing)\b/m.test(out)) return null;
+  const counts = { passed: sumAll(/^\s+(\d+) passing\b/gm, out), failed: sumAll(/^\s+(\d+) failing\b/gm, out), skipped: sumAll(/^\s+(\d+) pending\b/gm, out) };
   const names: { name: string; file: string }[] = [];
-  // The failure list after "N failing": "  1) Suite\n       test name:".
-  const tail = out.slice(out.search(/^\s+\d+ failing/m));
-  for (const m of tail.matchAll(/^\s+\d+\) (.+)\n((?:\s{5,}.+\n)*?)\s{5,}(.+):\s*$/gm)) {
-    const titles = [m[1], ...m[2].split('\n').map((l) => l.trim()).filter(Boolean), m[3]];
-    names.push({ file: titles[0], name: titles.join(' > ') });
+  // Each failure list after "N failing": "  1) Suite\n       test name:".
+  for (const block of out.split(/^(?=\s+\d+ failing\b)/m).slice(1)) {
+    for (const m of block.matchAll(/^\s+\d+\) (.+)\n((?:\s{5,}.+\n)*?)\s{5,}(.+):\s*$/gm)) {
+      const titles = [m[1], ...m[2].split('\n').map((l) => l.trim()).filter(Boolean), m[3]];
+      if (!names.some((n) => n.name === titles.join(' > '))) names.push({ file: titles[0], name: titles.join(' > ') });
+    }
   }
   return { runner: 'mocha', tests: failingRows(names, out), counts, durationMs: seconds(/^\s+\d+ passing \((.+)\)/m.exec(out)?.[1]) };
 }
 
+// ---- Mocha's JSON reporter (mocha --reporter json, cypress run --reporter json): one report per spec, all counted.
+interface MochaTest { title?: string; fullTitle?: string; file?: string; duration?: number; err?: { message?: string; stack?: string }; currentRetry?: number }
+interface MochaReport { stats?: { passes?: number }; tests?: MochaTest[]; failures?: MochaTest[]; pending?: MochaTest[] }
+
+// Each balanced {...} that starts at a line holding `{` followed by "stats": the reports in a log.
+function mochaReports(out: string): MochaReport[] {
+  const reports: MochaReport[] = [];
+  for (const m of out.matchAll(/^\{\s*\n\s*"stats"\s*:/gm)) {
+    let depth = 0;
+    for (let i = m.index ?? 0; i < out.length; i += 1) {
+      if (out[i] === '{') depth += 1;
+      else if (out[i] === '}' && --depth === 0) {
+        try { reports.push(JSON.parse(out.slice(m.index, i + 1)) as MochaReport); } catch { /* a cut-off report */ }
+        break;
+      }
+    }
+  }
+  return reports;
+}
+
+export function parseMochaJson(out: string): Parsed | null {
+  const reports = mochaReports(out);
+  if (!reports.length) return null;
+  const tests: TestCase[] = reports.flatMap((r) => {
+    const failed = new Set((r.failures ?? []).map((t) => t.fullTitle));
+    const pending = new Set((r.pending ?? []).map((t) => t.fullTitle));
+    return (r.tests ?? []).map((t) => {
+      const status: TestStatus = failed.has(t.fullTitle) ? 'failed' : pending.has(t.fullTitle) ? 'skipped' : (t.currentRetry ?? 0) > 0 ? 'flaky' : 'passed';
+      return { name: t.fullTitle ?? t.title ?? 'test', file: t.file ?? 'specs', status, durationMs: ms(t.duration), ...(status === 'failed' ? { failure: failure(t.err?.stack ?? t.err?.message ?? '') } : {}) };
+    });
+  });
+  return { runner: 'mocha', tests, counts: countTests(tests), durationMs: null };
+}
+
 function playwrightText(out: string): Parsed | null {
-  if (!/^\s+\d+ (passed|failed)\b/m.test(out) || !/Running \d+ tests? using/.test(out)) return null;
-  const counts = { passed: num(/^\s+(\d+) passed/m, out) + num(/^\s+(\d+) flaky/m, out), failed: num(/^\s+(\d+) failed/m, out), skipped: num(/^\s+(\d+) skipped/m, out) };
+  if (!/^\s+\d+ (passed|failed|flaky)\b/m.test(out) || !/Running \d+ tests? using/.test(out)) return null;
+  const flaky = num(/^\s+(\d+) flaky/m, out);
+  const counts: Counts = { passed: num(/^\s+(\d+) passed/m, out), failed: num(/^\s+(\d+) failed/m, out), skipped: num(/^\s+(\d+) skipped/m, out), ...(flaky ? { flaky } : {}) };
   const names: { name: string; file: string }[] = [];
   for (const m of out.matchAll(/^\s+\d+\) (?:\[([^\]]+)\] › )?(\S+?):\d+:\d+ › (.+?)\s*─*\s*$/gm)) {
     const name = `${m[1] ? `[${m[1]}] ` : ''}${m[3].replace(/ › /g, ' > ')}`;
@@ -292,17 +390,18 @@ const maestroText = (out: string): Parsed | null => maestroFolder(out) ?? maestr
 
 const TEXT_PARSERS: [string, (out: string) => Parsed | null][] = [
   ['vitest', vitestText], ['jest', jestText], ['playwright', playwrightText], ['pytest', pytestText],
-  ['go', goText], ['cargo', cargoText], ['mocha', mochaText], ['maestro', maestroText],
+  ['go', goText], ['cargo', cargoText], ['mocha', parseMochaJson], ['mocha', mochaText], ['maestro', maestroText],
 ];
 
 // The runner's own parser first when the command names it, then whichever recognises the output.
 export function parseText(raw: string, runner: string | null = null): Parsed {
   const out = stripAnsi(raw);
   if (runner === 'go' && /^\{"Time"/m.test(out)) return parseGoJson(out);
-  const ordered = [...TEXT_PARSERS.filter(([id]) => id === runner), ...TEXT_PARSERS.filter(([id]) => id !== runner)];
+  const own = runner === 'cypress' ? 'mocha' : runner; // Cypress prints Mocha's output
+  const ordered = [...TEXT_PARSERS.filter(([id]) => id === own), ...TEXT_PARSERS.filter(([id]) => id !== own)];
   for (const [, parse] of ordered) {
     const parsed = parse(out);
-    if (parsed && (parsed.counts.passed || parsed.counts.failed || parsed.counts.skipped || parsed.tests.length)) return parsed;
+    if (parsed && (parsed.counts.passed || parsed.counts.failed || parsed.counts.skipped || parsed.counts.flaky || parsed.tests.length)) return parsed;
   }
   return { ...NONE, runner };
 }
@@ -312,7 +411,7 @@ export type ReportKind = 'jest-json' | 'vitest-json' | 'playwright-json' | 'juni
 
 export function parseReport(kind: ReportKind, text: string, root: string | null, runner: string | null): Parsed {
   if (kind === 'jest-json' || kind === 'vitest-json') return parseJestJson(text, root, kind === 'vitest-json' ? 'vitest' : 'jest');
-  if (kind === 'playwright-json') return parsePlaywrightJson(text);
+  if (kind === 'playwright-json') return parsePlaywrightJson(text, root);
   if (kind === 'go-json') return parseGoJson(text);
   return parseJUnit(text, runner);
 }

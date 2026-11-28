@@ -53,7 +53,7 @@ async function runSkill(dir: string): Promise<string> {
     if (!prsFixture.mainSafe) throw new Error('Snapshot runs never start a real ismainsafe check.');
     return prsFixture.mainSafe(dir);
   }
-  return runHeadless({ prompt: SKILL_PROMPT, cwd: dir, model: 'sonnet', tools: ['Read', 'Grep', 'Glob', 'Bash'], allowed: READ_ONLY_TOOLS, system: REPORT_FORMAT, timeoutMs: TIMEOUT_MS, label: 'The ismainsafe check' });
+  return runHeadless({ prompt: SKILL_PROMPT, cwd: dir, model: 'sonnet', tools: ['Read', 'Grep', 'Glob', 'Bash'], allowed: READ_ONLY_TOOLS, system: REPORT_FORMAT, timeoutMs: TIMEOUT_MS, label: 'The ismainsafe check', feature: 'Is main safe' });
 }
 
 const running = new Map<string, Promise<MainSafe>>(); // one check per repo at a time; a second click waits on the first

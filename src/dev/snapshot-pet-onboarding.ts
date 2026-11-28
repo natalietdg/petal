@@ -14,6 +14,7 @@ import { send } from '../main/ipc';
 import { READING_CHOICES } from '../main/menu';
 import type { ActiveSession } from '../main/tab-session';
 import type { Kit } from './snapshot';
+import { pickHomeFolder } from './snapshot-add-session';
 
 const INSTALL_COMMAND = 'curl -fsSL https://claude.ai/install.sh | bash'; // code.claude.com/docs/en/setup
 const EXAMPLE_ASK = 'what’s in this folder?';
@@ -181,7 +182,7 @@ export async function petOnboardingCheck(kit: Kit, { win, activeSession }: { win
 
   // 1. A brand-new install opens on the hello card, and the old welcome never shows.
   const hello = await until((s) => s.card === 'welcome', 15000);
-  check(hello && hello.overlay === 'pet-guide' && hello.title === 'The terminal stays. The reply becomes a page.' && hello.hello === 'Redis reconnects on every login'
+  check(hello && hello.overlay === 'pet-guide' && hello.title === 'The terminal stays. The reply becomes a page.' && hello.hello === 'Three themes in the interview notes'
     && !/terminal|\bpet\b/i.test(hello.line ?? '') && hello.counter === 'Step 1 of 5' && hello.buttons.join() === 'Start,Skip setup' && hello.emDashes === 0,
     `fresh install leads with the reader: the page line, a reply shown raw then as a page, no pet yet, Start and Skip setup: ${JSON.stringify(hello && { overlay: hello.overlay, title: hello.title, line: hello.line, hello: hello.hello, counter: hello.counter, buttons: hello.buttons })}`);
   const saved0 = configStore.load();
@@ -245,10 +246,35 @@ export async function petOnboardingCheck(kit: Kit, { win, activeSession }: { win
   await shot('04b-scene');
   await fitsAtEveryWidth('scene');
 
+  // 4c. Calm reading on the scene card: off on a new install; the tick turns on all three calm switches, and unticking puts them back.
+  const CALM = `(() => {
+    const box = document.querySelector('#pet-guide .pg-calm input');
+    const root = document.documentElement.dataset;
+    return box ? { label: box.parentElement.querySelector('.pg-calm-label')?.textContent ?? null, hint: document.getElementById(box.getAttribute('aria-describedby'))?.textContent ?? null,
+      checked: box.checked, still: root.still ?? null, easy: root.easyReading ?? null, readerFirst: root.readerFirst ?? null, height: box.parentElement.getBoundingClientRect().height } : null;
+  })()`;
+  const allCalm = (on: boolean) => { const c = configStore.load().calm; return c.stillMotion === on && c.easyReading === on && c.readerFirst === on; };
+  const calmOff = await js(CALM);
+  check(calmOff && calmOff.label === 'Calm reading' && /Customize › Look/.test(calmOff.hint ?? '') && !calmOff.checked && allCalm(false) && calmOff.height >= 24,
+    `scene card offers Calm reading, unticked, every calm switch off as on any new install: ${JSON.stringify(calmOff)}`);
+  await js("document.querySelector('#pet-guide .pg-calm input').click()");
+  const calmOn = await waitFor(async () => { const s = await js(CALM); return s?.checked && s.still === 'on' && s.easy === 'on' && s.readerFirst === 'on' && allCalm(true) ? s : null; }, 5000);
+  check(calmOn, `ticking Calm reading saves Easy reading, Still pet and scene and Reader-first together, and the window follows: ${JSON.stringify(calmOn ?? await js(CALM))} ${JSON.stringify(configStore.load().calm)}`);
+  for (const id of ['paleSky', 'nightPastel']) {
+    applyTheme(id, { persist: false });
+    await wait(450);
+    await contrastOk(`calm reading on the scene card in ${id}`);
+    await shot(`04c-calm-${id}`);
+  }
+  applyTheme('paleSky', { persist: false });
+  await js("document.querySelector('#pet-guide .pg-calm input').click()");
+  const calmBack = await waitFor(async () => { const s = await js(CALM); return s && !s.checked && s.still === 'off' && s.easy === 'off' && s.readerFirst === 'off' && allCalm(false) ? s : null; }, 5000);
+  check(calmBack, `unticking puts every calm switch back off, so the rest of setup is today's look: ${JSON.stringify(calmBack ?? await js(CALM))}`);
+
   await js("document.querySelector('#pet-guide .pg-next').click()"); // scene is the last card: on to the bubbles
 
   // 5. The bubble: Add Session, pointed at and pulsing; focus on it; the bubble never covers it.
-  const add = await until((s) => s.bubble?.step === 'add-session');
+  const add = await until((s) => s.bubble?.step === 'add-session' && /says: Click Add Session/.test(s.announced)); // the announcer fills a frame later
   check(add && add.card === null && configStore.load().onboarding.step === 'add-session', 'no past sessions in the Claude folder: no import card, straight to the bubble');
   check(add && add.overlay === null && add.bubble.say === 'Click Add Session' && add.bubble.name === 'Miki' && add.targets.join() === 'add-session-button' && add.focus === 'add-session-button',
     `the bubble says Click Add Session, the button pulses in its ring and has focus: ${JSON.stringify(add && { bubble: add.bubble, targets: add.targets, pointer: add.pointer, focus: add.focus })}`);
@@ -259,9 +285,10 @@ export async function petOnboardingCheck(kit: Kit, { win, activeSession }: { win
   await fitsAtEveryWidth('add-session');
   await everyLook('add-session');
 
-  // 6. Add Session with claude missing from the tab's PATH: the install line and Check again; then found: type claude.
+  // 6. Add Session with claude missing from the tab's PATH: the install line and Check again; then found: pick a folder, or type claude.
   const startsBefore = claudeStarts.length;
   await js("document.getElementById('add-session-button').click()");
+  check(await pickHomeFolder(kit), 'Add Session opens the folder palette; Home folder picked'); // Add Session always asks for a folder first
   const missing = await until((s) => s.bubble?.step === 'type-claude' && s.tabs.length === 2);
   check(missing && missing.bubble.say === 'Claude Code isn’t installed yet' && missing.bubble.chip === INSTALL_COMMAND && missing.bubble.copy === INSTALL_COMMAND && missing.bubble.buttons.includes('Check again') && claudeStarts.length === startsBefore,
     `claude not found: the official install line with Copy and Check again, nothing typed: ${JSON.stringify(missing?.bubble)}`);
@@ -271,8 +298,16 @@ export async function petOnboardingCheck(kit: Kit, { win, activeSession }: { win
   await contrastOk('install bubble');
   claudeFixture.installed = true;
   await js("document.querySelector('#pet-bubble .pb-recheck').click()");
+  const pickIt = await until((s) => s.bubble?.say === 'Pick a folder to work in');
+  check(pickIt && pickIt.bubble.chip === null && pickIt.focus === 'pb-pick' && pickIt.pointer === null && pickIt.targets.length === 0
+    && /Pick a folder…,or type claude yourself/.test(pickIt.bubble.buttons.join()),
+    `Check again finds claude: "Pick a folder to work in" with the folder button focused, no chip, nothing pointing at the terminal: ${JSON.stringify(pickIt && { bubble: pickIt.bubble, focus: pickIt.focus, targets: pickIt.targets })}`);
+  await shot('06-pick-folder');
+  await contrastOk('pick-folder bubble');
+  await js("document.querySelector('#pet-bubble .pb-type-self').click()");
   const typeIt = await until((s) => s.bubble?.say === 'Now type claude and press Enter');
-  check(typeIt && typeIt.bubble.chip === 'claude' && typeIt.bubble.copy === 'claude' && typeIt.focus === 'pg-copy', `Check again finds claude: "Now type claude and press Enter" with a claude chip, Copy focused: ${JSON.stringify(typeIt?.bubble)}`);
+  check(typeIt && typeIt.bubble.chip === 'claude' && typeIt.bubble.copy === 'claude' && typeIt.focus === 'pg-copy' && typeIt.targets.join() === 'terminal-pane',
+    `"or type claude yourself": "Now type claude and press Enter" with a claude chip, Copy focused, pointing at the terminal: ${JSON.stringify(typeIt?.bubble)}`);
   await shot('06-type-claude');
   await fitsAtEveryWidth('type-claude');
 
@@ -441,3 +476,4 @@ export async function petOnboardingCheck(kit: Kit, { win, activeSession }: { win
   session.pty.write('\x03');
   folderFixture.home = null;
 }
+

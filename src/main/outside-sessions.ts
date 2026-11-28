@@ -12,6 +12,7 @@ import * as history from './history';
 import { laneItems, waitingItems } from '../shared/waiting';
 import { OUTSIDE_REASONS, RECENT_HOURS } from '../shared/outside-sessions';
 import { repoLabel } from './repo-label';
+import { whereOf } from './session-where';
 import type { SessionSignals } from '../shared/needs-you';
 import type { FollowedSession } from './reader-feed';
 import type { TranscriptEntry } from './transcript-entry';
@@ -67,10 +68,12 @@ export function outsideSignal(session: WithStatus, title: string, facts: TailFac
 // Every live session no Petal window holds; headless children roll up to their parent instead.
 export function outsideSignals(live: readonly SessionFile[], inPetal: ReadonlySet<string>, nameOf: (s: SessionFile) => string): SessionSignals[] {
   if (!claudeFolderAllowed()) return []; // nothing is read from a folder she hasn't allowed
-  return live.filter((s) => !inPetal.has(s.sessionId) && s.entrypoint !== 'sdk-cli').map((s) => {
+  const outside = live.filter((s) => !inPetal.has(s.sessionId) && s.entrypoint !== 'sdk-cli');
+  const where = whereOf(outside.map((s) => s.pid));
+  return outside.map((s) => {
     let facts: TailFacts | null;
     try { facts = factsOf(transcriptPath(s), s.sessionId); } catch { facts = null; } // unreadable log: the status still counts
-    return outsideSignal(s, nameOf(s), facts);
+    return { ...outsideSignal(s, nameOf(s), facts), where: where.get(s.pid) ?? null };
   });
 }
 

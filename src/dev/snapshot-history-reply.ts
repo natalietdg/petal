@@ -77,7 +77,7 @@ export async function historyReplyCheck(kit: Kit): Promise<void> {
     await waitFor(() => js("Boolean(document.querySelector('#history-reply-dock .history-reply-input'))"), 8000);
     const beforeLimit = (await js(STATE)).ids.length;
     await send('over the limit');
-    const limited = await waitState((s) => s.note.includes('your limit is 2'));
+    const limited = await waitState((s) => s.note.includes('Petal’s cap is 2 at once'));
     await wait(500);
     check(limited && (await js(STATE)).ids.length === beforeLimit, `at the limit: no tab, the note says why: ${JSON.stringify(limited?.note)}`);
     panelFixture.sessions = [fake(1)];

@@ -28,9 +28,9 @@ describe('scene settings', () => {
 });
 
 describe('reading style settings', () => {
-  it('lists Magazine · Print fourth and Magazine · Book fifth, so the View menu gives them ⌥⌘4 and ⌥⌘5', async () => {
+  it('lists Magazine · Print fourth, Magazine · Book fifth and Terminal sixth in the View menu', async () => {
     const { READING_CHOICES } = await import('../src/main/menu');
-    expect(READING_CHOICES.map(([id]) => id)).toEqual(['newspaper', 'editorial', 'lifestyle', 'print', 'book']);
+    expect(READING_CHOICES.map(([id]) => id)).toEqual(['newspaper', 'editorial', 'lifestyle', 'print', 'book', 'terminal']);
     expect(READING_CHOICES[3]).toEqual(['print', 'Magazine · Print']);
     expect(READING_CHOICES[4]).toEqual(['book', 'Magazine · Book']);
   });

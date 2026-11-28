@@ -316,6 +316,10 @@
   .tail-down { opacity: 0; }
   .cat-z { opacity: 1; }
 }
+/* Customize › Look › Still pet and scene: the same static frames, chosen in Petal. */
+:where(:root[data-still="on"]) :is(#cat *, .tail-up, .tail-down, .ear-left, .ear-right, .paw-left, .paw-right, .wings, .cat-z, .cat-alert, .eyes-open, .eyes-closed) { animation: none !important; }
+:where(:root[data-still="on"]) :is(.eyes-closed, .tail-down) { opacity: 0; }
+:where(:root[data-still="on"]) .cat-z { opacity: 1; }
 
 /* Scenes sit behind the cat and her toy. Colours are fixed: they are places, not theme chrome. */
 #cat .scene { position: absolute; right: 0; bottom: 0; image-rendering: pixelated; }

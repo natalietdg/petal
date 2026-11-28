@@ -351,7 +351,7 @@ describe('model for background work', () => {
     const cli = await import('../src/main/claude-cli');
     const calls = await import('../src/main/background-calls');
     expect(cli.claudeArgs('haiku')).toEqual(['-p', '--model', 'haiku', '--no-session-persistence', '--output-format', 'json', '--tools', '']);
-    await cli.runClaude('hello', { model: 'sonnet' });
+    await cli.runClaude('hello', { model: 'sonnet', feature: 'Library' });
     const run = seen.find((args) => args.includes('-p'));
     expect(run?.[run.indexOf('--model') + 1]).toBe('sonnet');
     expect(calls.callsToday()).toBe(1);

@@ -12,14 +12,22 @@ import { petalDir, prepareRepoDir, repoDir, reposRoot } from './petal-home';
 import { projectHash, testingDir } from './testing-store';
 import { LOCK_SCRIPT_NAME, hasLockHook, lockHookStale, mergeLockHook, unmergeLockHook } from '../shared/lock-settings';
 import {
-  LEGACY_LOCKED_COPIES, LOCK_NAME, REFUSALS_NAME, emptyManifest, integrityStep, isLockable, lastToucher, lockedFiles, mainRefusals, readManifest, weakens,
-  type LockInputs, type LockManifest, type LockRefusal, type RestoredFlag,
+  LEGACY_LOCKED_COPIES, LOCK_NAME, REFUSALS_NAME, SUITE_ROOT, changesExpected, emptyManifest, lockChosen, integrityStep, isLockable, lastToucher, lockedFiles, mainRefusals, readManifest, weakens,
+  type LockInputs, type LockManifest, type LockRefusal, type RestoredFlag, type SuiteRoot,
 } from '../shared/test-lock';
+import { isRunnerConfig, loosensConfig, testScripts } from '../shared/test-config-guard';
 import type { AgentNames, AgentRole } from '../shared/agent-names';
 
 const RESTORED_KEPT = 30;
 
-const at = (root: string, rel: string): string => path.join(root, ...rel.split('/'));
+// A lock key on disk: in the repo, or in the suite folder for a "~suite/" key (the folder the suite root names).
+const suiteDirs = new Map<string, string>(); // root -> its suite folder, from the last refresh or the manifest
+const suiteFor = (root: string): string | null => suiteDirs.get(root) ?? null;
+const at = (root: string, rel: string): string => {
+  const suite = rel.startsWith(SUITE_ROOT) ? suiteFor(root) : null;
+  return suite ? path.join(suite, ...rel.slice(SUITE_ROOT.length).split('/')) : path.join(root, ...rel.split('/'));
+};
+const withinOf = (root: string, rel: string): string => (rel.startsWith(SUITE_ROOT) ? suiteFor(root) ?? root : root);
 const changedAt = (root: string, rel: string): number => { try { return fs.statSync(at(root, rel)).mtimeMs; } catch { return 0; } };
 export const lockScriptFile = (): string => path.join(petalDir(), LOCK_SCRIPT_NAME);
 const userSettings = (claudeDir: string): string => path.join(claudeDir, 'settings.json');
@@ -90,8 +98,14 @@ export function setLock(root: string, on: boolean, claudeDir: string | null): st
   } else if (!otherLockOn(root) && hasLockHook(settings.value)) {
     writeFileDurable(file, `${JSON.stringify(unmergeLockHook(settings.value), null, 2)}\n`);
   }
-  saveManifest(root, { ...loadManifest(root), enabled: on });
+  saveManifest(root, { ...loadManifest(root), enabled: on, chosenAt: Date.now() });
   return null;
+}
+
+// The lock starts on for a repo with a suite when she never chose; null when on or left alone, else why it couldn't.
+export function ensureDefaultLock(root: string, claudeDir: string | null): string | null {
+  if (lockChosen(loadManifest(root))) return null;
+  return setLock(root, true, claudeDir);
 }
 
 // A newer build: the bundled script replaces the one in ~/.petal, and a stale entry gets today's command. Only where
@@ -157,7 +171,7 @@ function restoreCopy(root: string, rel: string): boolean {
   const bytes = plainFile(copyOf(root, rel));
   if (!bytes) return false;
   fs.mkdirSync(path.dirname(at(root, rel)), { recursive: true });
-  writeFileDurable(at(root, rel), bytes, undefined, { within: root });
+  writeFileDurable(at(root, rel), bytes, undefined, { within: withinOf(root, rel) });
   return true;
 }
 
@@ -225,37 +239,92 @@ function dropUnlockable(root: string, manifest: LockManifest): LockManifest {
   const stale = Object.keys(manifest.approved).filter((rel) => !isLockable(rel));
   stale.forEach((rel) => moveToDropped(root, rel));
   const approved = Object.fromEntries(Object.entries(manifest.approved).filter(([rel]) => isLockable(rel)));
-  return { ...manifest, approved, restored: manifest.restored.filter((f) => isLockable(f.path)) };
+  return { ...manifest, approved, restored: manifest.restored.filter((f) => isLockable(f.path) || f.why === SUITE_STAGE_REMOVED || f.path === SUITE_FILE || isRunnerConfig(f.path)) };
 }
 
 const textOf = (file: string): string | null => plainFile(file)?.toString('utf8') ?? null;
 
+export const SUITE_STAGE_REMOVED = 'removed a stage';
+export const SUITE_FILE = 'suite.json'; // a flag about the suite's stages, not a file in the repo
+
+// A locked test's snapshot file beside it (__snapshots__/<name>.snap) is locked with it, so a rewrite shows.
+function withSnapshots(root: string, locked: string[]): string[] {
+  const snaps = locked.flatMap((rel) => {
+    const snap = `${path.posix.dirname(rel)}/__snapshots__/${path.posix.basename(rel)}.snap`.replace(/^\.\//, '');
+    return fs.existsSync(at(root, snap)) ? [snap] : [];
+  });
+  return [...new Set([...locked, ...snaps])].sort();
+}
+
+// Runner config the lock watches: at the repo's top, one level into apps/ and packages/, and any a session edited.
+function watchedConfigs(root: string, touches: LockInputs['touches']): string[] {
+  const found = new Set<string>();
+  const scan = (rel: string) => {
+    try { for (const name of fs.readdirSync(at(root, rel || '.'))) { const file = rel ? `${rel}/${name}` : name; if (isRunnerConfig(file)) found.add(file); } } catch { /* no such folder */ }
+  };
+  scan('');
+  for (const group of ['apps', 'packages']) {
+    try { for (const name of fs.readdirSync(at(root, group))) scan(`${group}/${name}`); } catch { /* no such folder */ }
+  }
+  for (const t of touches) {
+    const rel = t.kind === 'edit' ? repoRel(root, t.target, t.cwd) : null;
+    if (rel && isRunnerConfig(rel)) found.add(rel);
+  }
+  return [...found].filter((rel) => plainFile(at(root, rel)) !== null).sort();
+}
+
+const repoRel = (root: string, target: string, cwd: string | null): string | null => {
+  const rel = path.relative(root, path.resolve(cwd ?? root, target)).split(path.sep).join('/');
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : null;
+};
+
+// Each watched config against its kept copy: a change that could let a red run pass asks; any other is kept quietly.
+function checkConfigs(root: string, rels: string[], kept: Record<string, string>, waiting: Map<string, RestoredFlag>): { config: Record<string, string>; asks: RestoredFlag[] } {
+  const config = { ...kept };
+  const asks: RestoredFlag[] = [];
+  for (const rel of rels) {
+    const hash = hashOf(at(root, rel));
+    if (hash === config[rel]) continue;
+    const copy = config[rel] === undefined ? null : textOf(copyOf(root, rel));
+    const why = copy === null ? null : loosensConfig(copy, textOf(at(root, rel)) ?? '', rel);
+    if (why) { asks.push(waiting.get(rel) ?? { path: rel, at: Date.now(), taskId: null, by: 'unconfirmed', why }); continue; }
+    const copied = keepCopy(root, rel);
+    if (copied) config[rel] = copied;
+  }
+  return { config, asks };
+}
+
 // With the lock on: refreshes what is locked and who Petal's agents are, then checks every locked test against its
-// approved copy. Returns the manifest as it now stands.
+// approved copy and every watched runner config against its kept one. Returns the manifest as it now stands.
+// suite: the repo's suite folder in Petal, whose tests are locked like the repo's.
 export function refreshLock(root: string, inputs: Omit<LockInputs, 'root'>, agents: readonly { sessionId: string; role: AgentRole; taskId: string }[], names: AgentNames): LockManifest {
   const before = loadManifest(root);
   migrateLegacyCopies(root, before.approved);
   if (!before.enabled) return before;
+  const suite: SuiteRoot | null = inputs.suite ?? null;
+  if (suite) suiteDirs.set(root, suite.dir);
   const current = dropUnlockable(root, before);
-  const locked = lockedFiles({ root, ...inputs });
+  const locked = withSnapshots(root, lockedFiles({ root, ...inputs }));
   const sessions = Object.fromEntries(agents.map((a) => [a.sessionId, { role: a.role, taskId: a.taskId }]));
   const approved = { ...current.approved };
   const restored: RestoredFlag[] = current.restored.filter((f) => !isUnconfirmed(f));
   const waiting = new Map(current.restored.filter(isUnconfirmed).map((f) => [f.path, f]));
-  const unconfirmed: RestoredFlag[] = [];
+  const unconfirmed: RestoredFlag[] = current.restored.filter((f) => isUnconfirmed(f) && f.path === SUITE_FILE); // settled only by her answer
   for (const rel of locked) {
     const now = textOf(at(root, rel));
     const copy = textOf(copyOf(root, rel));
-    const file = { hash: hashOf(at(root, rel)), weakened: copy === null ? null : weakens(copy, now) };
-    const step = integrityStep(rel, file, approved[rel], lastToucher(inputs.touches, rel, root, changedAt(root, rel)), sessions);
+    const file = { hash: hashOf(at(root, rel)), weakened: copy === null ? null : weakens(copy, now, rel), expectedChanged: copy !== null && now !== null && changesExpected(copy, now) };
+    const step = integrityStep(rel, file, approved[rel], lastToucher(inputs.touches, rel, root, changedAt(root, rel), suite), sessions);
     const kept = step.kind === 'approve' ? keepCopy(root, rel) : null;
     if (kept) approved[rel] = kept;
     if (step.kind === 'restore' && restoreCopy(root, rel)) restored.push({ path: rel, at: Date.now(), taskId: null, by: step.by, why: step.why });
     if (step.kind === 'unconfirmed') unconfirmed.push(waiting.get(rel) ?? { path: rel, at: Date.now(), taskId: null, by: 'unconfirmed', why: step.why });
   }
+  const configs = checkConfigs(root, watchedConfigs(root, inputs.touches), current.config ?? {}, waiting);
+  unconfirmed.push(...configs.asks);
   // A question drops once the file is back to its approved copy or a session's touch settled it.
   const flags = [...restored.slice(-RESTORED_KEPT), ...unconfirmed];
-  const next: LockManifest = { ...before, lockedPaths: locked, sessions, names, approved, restored: flags };
+  const next: LockManifest = { ...before, lockedPaths: locked, sessions, names, approved, config: configs.config, ...(suite ? { suiteDir: suite.dir } : {}), restored: flags };
   if (JSON.stringify(next) !== JSON.stringify(before)) saveManifest(root, next);
   return next;
 }
@@ -265,6 +334,8 @@ export function refreshLock(root: string, inputs: Omit<LockInputs, 'root'>, agen
 export function resolveUnconfirmed(root: string, rel: string, keep: boolean): string | null {
   const manifest = loadManifest(root);
   if (!manifest.restored.some((f) => isUnconfirmed(f) && f.path === rel)) return 'That change was already handled.';
+  if (manifest.suiteDir) suiteDirs.set(root, manifest.suiteDir);
+  if (isRunnerConfig(rel) && !isLockable(rel)) return resolveConfig(root, manifest, rel, keep);
   migrateLegacyCopies(root, manifest.approved);
   const approved = { ...manifest.approved };
   if (keep) {
@@ -281,8 +352,60 @@ export function resolveUnconfirmed(root: string, rel: string, keep: boolean): st
   return null;
 }
 
+// Keep: the config as it is now becomes the kept copy. Restore: the kept copy goes back (package.json: only its test
+// scripts), and the file as it was is set aside in locked-dropped/ first.
+function resolveConfig(root: string, manifest: LockManifest, rel: string, keep: boolean): string | null {
+  const config = { ...(manifest.config ?? {}) };
+  const now = plainFile(at(root, rel));
+  if (!keep) {
+    const copy = textOf(copyOf(root, rel));
+    if (copy === null) return 'The kept copy is missing, so there is nothing to restore.';
+    if (now) {
+      const aside = path.join(droppedCopiesDir(root), `${rel.split('/').join(path.sep)}.${Date.now()}`);
+      fs.mkdirSync(path.dirname(aside), { recursive: true });
+      fs.writeFileSync(aside, now);
+    }
+    const text = /(^|\/)package\.json$/.test(rel) && now ? withTestScripts(now.toString('utf8'), copy) : copy;
+    if (text === null) return 'package.json doesn’t parse now, so Petal can’t put its test scripts back.';
+    writeFileDurable(at(root, rel), text, undefined, { within: root });
+  }
+  const kept = keepCopy(root, rel);
+  if (kept) config[rel] = kept;
+  saveManifest(root, { ...manifest, config, restored: manifest.restored.filter((f) => !(isUnconfirmed(f) && f.path === rel)) });
+  return null;
+}
+
+// package.json now with the kept copy's test scripts put back; every other key stays as it is now. Null when it doesn't parse.
+function withTestScripts(nowText: string, keptText: string): string | null {
+  try {
+    const now = JSON.parse(nowText) as { scripts?: Record<string, string> };
+    const kept = JSON.parse(keptText) as { scripts?: Record<string, string> };
+    const keptTests = new Set(testScripts(keptText).split('\n').filter(Boolean).map((l) => l.slice(0, l.indexOf(': '))));
+    const nowTests = testScripts(nowText).split('\n').filter(Boolean).map((l) => l.slice(0, l.indexOf(': ')));
+    const scripts = { ...(now.scripts ?? {}) };
+    for (const name of nowTests) if (!keptTests.has(name)) delete scripts[name];
+    for (const name of keptTests) if (kept.scripts?.[name] !== undefined) scripts[name] = kept.scripts[name];
+    const indent = /^\{\n(\s+)/.exec(nowText)?.[1] ?? '  ';
+    return `${JSON.stringify({ ...now, scripts }, null, indent)}\n`;
+  } catch {
+    return null;
+  }
+}
+
+// Drops one waiting question without touching any file: suite.json's, once its commands were put back or kept.
+export function dropUnconfirmed(root: string, rel: string): void {
+  const manifest = loadManifest(root);
+  saveManifest(root, { ...manifest, restored: manifest.restored.filter((f) => !(isUnconfirmed(f) && f.path === rel)) });
+}
+
 // Clears the "Restored" lines and the refusals; questions still waiting for Keep or Restore stay.
 export function dismissRestored(root: string, now = Date.now()): void {
   const manifest = loadManifest(root);
   saveManifest(root, { ...manifest, restored: manifest.restored.filter(isUnconfirmed), refusalsSeen: now });
+}
+
+// A change Petal put back outside a test file (a suite stage removed), shown with the lock's Restored lines.
+export function flagRestored(root: string, flag: RestoredFlag): void {
+  const manifest = loadManifest(root);
+  saveManifest(root, { ...manifest, restored: [...manifest.restored, flag].slice(-RESTORED_KEPT) });
 }

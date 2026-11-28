@@ -158,25 +158,35 @@ export async function prdTasksCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, '
     await pickTarget('task:t-cart');
     check(await waitTesting((s) => s.task === 'Fix the cart total' && s.stages.length === 2), 'back on the cart task');
 
-    // 6 The coding session rewrites the suite file: taken, with Undo, which puts the stages and the file back.
+    // 6 The coding session rewrites the suite file: taken, with Undo, which puts the stages and the file back. The test
+    // lock is on by default, so a change that drops a stage is put back instead (6b); this one edits a command.
+    const lockOn: boolean = await waitFor(async () => (await js("document.querySelector('#testing .tst-lock-toggle input')?.checked === true")) || null, 8000) ?? false;
+    check(lockOn, 'the test lock is on by default for a repo with a suite');
     appendSuiteWrite(transcript, SESSION, 'prd-a-suite', repo, suiteFile);
-    put(suiteFile, JSON.stringify({ stages: [{ name: 'Unit', command: 'npm test' }] }));
-    const taken = await waitTesting((s) => s.suiteChange && s.stages.length === 1, 8000);
+    put(suiteFile, JSON.stringify({ stages: [{ name: 'Unit', command: 'npm test -- --bail' }, { name: 'Lint', command: 'npm run lint' }] }));
+    const taken = await waitTesting((s) => s.suiteChange && s.stages.length === 2, 8000);
     const takenLine = await changeLine();
     check(taken && /^Suite changed · (just now|\d+ min ago) · Undo$/.test(takenLine), `any session's change is taken, with Undo: ${takenLine} ${JSON.stringify(taken ?? await testing())}`);
     await capture('testing-suite-change');
     await js("document.querySelector('#testing .tst-undo-suite').click()");
     const putBack = await waitTesting((s) => !s.suiteChange && s.stages.length === 2, 8000);
-    check(putBack && JSON.stringify(suiteNames()) === JSON.stringify(['Unit', 'Lint']), `Undo puts the old stages back, in the file too: ${JSON.stringify(suiteNames())}`);
+    const commands = (): string[] => (fs.existsSync(suiteFile) ? (JSON.parse(fs.readFileSync(suiteFile, 'utf8')) as { stages: { command: string }[] }).stages.map((s) => s.command) : []);
+    check(putBack && JSON.stringify(suiteNames()) === JSON.stringify(['Unit', 'Lint']) && commands()[0] === 'npm test', `Undo puts the old stages back, in the file too: ${JSON.stringify(commands())}`);
 
-    // 7 The test lock: on, its one hook entry lands in the user-level settings.json and runs the script in Petal's folder;
-    // nothing is written in the repo. A session's skip of a locked test is put back.
+    // 6b With the lock on, a session dropping a stage counts as weakening: the stage goes back, with a Restored line.
+    put(suiteFile, JSON.stringify({ stages: [{ name: 'Unit', command: 'npm test' }] }));
+    const restoredStage = await waitFor(async () => (JSON.stringify(suiteNames()) === JSON.stringify(['Unit', 'Lint']) && ((await js("document.querySelector('#testing .tst-lock')?.textContent ?? ''")) as string).includes('removed a suite stage') ? true : null), 10000);
+    check(restoredStage, `a dropped stage is put back and flagged: ${JSON.stringify(suiteNames())} ${await js("document.querySelector('#testing .tst-lock')?.textContent ?? ''")}`);
+    await js("document.querySelector('#testing .tst-lock-dismiss')?.click()");
+
+    // 7 The test lock, on by default: its one hook entry lands in the user-level settings.json and runs the script in
+    // Petal's folder; nothing is written in the repo. A session's skip of a locked test is put back.
     const cartTest = path.join(repo, 'src', 'cart.test.ts');
     const settingsFile = path.join(claudeDir, 'settings.json');
     const lockFile = petalFileOf(repo, 'lock.json');
     const lockScript = path.join(fakeHomeDir(), '.petal', 'test-lock.mjs');
-    put(cartTest, 'it("rounds to the cent", () => {});\n');
-    await js("document.querySelector('#testing .tst-lock-toggle input').click()");
+    const CART = 'it("rounds to the cent", () => {\n  expect(total(1.005)).toBe(1.01);\n});\n';
+    put(cartTest, CART);
     const approved = await waitFor(() => {
       const lock = fs.existsSync(lockFile) ? JSON.parse(fs.readFileSync(lockFile, 'utf8')) as { enabled: boolean; approved: Record<string, string> } : null;
       return lock?.enabled && lock.approved['src/cart.test.ts'] ? lock : null;
@@ -187,15 +197,33 @@ export async function prdTasksCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, '
     check(approved && settings.includes(`node '${lockScript}'`) && settings.includes('PreToolUse') && !settings.includes('CLAUDE_PROJECT_DIR') && fs.existsSync(lockScript), `the lock's hook lands in the user-level settings.json and runs ~/.petal/test-lock.mjs by its absolute path: ${settings.slice(0, 200)}`);
     check(repoUntouched(repo), 'nothing of the lock is written in the repo: no .petal/, no .claude/settings.local.json');
     appendSuiteWrite(transcript, SESSION, 'prd-a-edit-test', repo, cartTest);
-    put(cartTest, 'it.skip("rounds to the cent", () => {});\n');
+    put(cartTest, CART.replace('it(', 'it.skip('));
     const flag = await waitFor<string | null>(async () => {
       const text: string = await js("document.querySelector('#testing .tst-lock-flag')?.textContent ?? ''");
-      return text && fs.readFileSync(cartTest, 'utf8') === 'it("rounds to the cent", () => {});\n' ? text : null;
+      return text && fs.readFileSync(cartTest, 'utf8') === CART ? text : null;
     }, 10000);
     check(flag && /^A Claude session skipped a test\. Restored\. · src\/cart\.test\.ts · (just now|\d+ min ago)$/.test(flag), `a session's skip of a locked test is restored and flagged: ${flag ?? await js("document.querySelector('#testing .tst-lock')?.textContent ?? ''")}`);
     const red: string = await js("(() => { const probe = document.createElement('span'); probe.style.color = 'var(--decide-ink)'; document.getElementById('testing').append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c === getComputedStyle(document.querySelector('#testing .tst-lock-flag')).color ? c : ''; })()");
     check(red, `the flag shows in the warning colour: ${red}`);
     await capture('testing-lock');
+
+    // 7a A change to what a locked test expects keeps every count, so it isn't put back: it asks Keep or Restore.
+    put(cartTest, CART.replace('toBe(1.01)', 'toBe(1.02)'));
+    const ask = await waitFor<string | null>(async () => {
+      const text: string = await js("document.querySelector('#testing .tst-lock-unconfirmed')?.textContent ?? ''");
+      return /changed an expected value/.test(text) ? text : null;
+    }, 12000);
+    check(ask && /^src\/cart\.test\.ts changed an expected value\. Keep it or restore the locked copy\? · (just now|\d+ min ago) Keep · Restore$/.test(ask) && fs.readFileSync(cartTest, 'utf8').includes('1.02'), `a changed expected value asks Keep or Restore and is left as written: ${ask ?? await js("document.querySelector('#testing .tst-lock')?.textContent ?? ''")}`);
+    for (const theme of ['paleSky', 'nightPastel']) {
+      applyTheme(theme, { persist: false });
+      await wait(250);
+      await js("document.querySelector('#testing .tst-lock-unconfirmed')?.scrollIntoView({ block: 'center' })");
+      await capture(`testing-lock-expected-${theme === 'paleSky' ? 'light' : 'dark'}`);
+    }
+    applyTheme('paleSky', { persist: false });
+    await js("document.querySelector('#testing .tst-lock-unconfirmed .tst-lock-restore')?.click()");
+    const restoredCart = await waitFor(async () => (fs.readFileSync(cartTest, 'utf8') === CART && !(await js("document.querySelector('#testing .tst-lock-unconfirmed')")) ? true : null), 8000);
+    check(restoredCart, `Restore puts the locked copy back and the question goes: ${fs.readFileSync(cartTest, 'utf8').trim()}`);
 
     // 7b A session's refusals, never shown before, show in the lock bar; Dismiss clears them.
     put(petalFileOf(repo, 'lock-refusals.jsonl'), `${JSON.stringify({ at: Date.now(), session: SESSION, tool: 'Edit', target: cartTest, reason: 'Tests belong to Testing agent. Ask it to change them.' })}\n`);
@@ -209,7 +237,10 @@ export async function prdTasksCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, '
     check(await waitFor(async () => ((await js("document.querySelector('#testing .tst-lock')?.textContent ?? ''")).includes('tried to edit') ? null : true), 6000), 'Dismiss clears the refusal line');
 
     await js("document.querySelector('#testing .tst-lock-toggle input').click()");
-    check(await waitFor(() => (fs.readFileSync(settingsFile, 'utf8').includes('test-lock') ? null : true), 6000), `turning it off removes only the lock's entry: ${fs.readFileSync(settingsFile, 'utf8').trim()}`);
+    // The entry goes once no other repo's lock is on; the lock is on by default, so earlier steps' repos may keep it.
+    const othersOn = (): boolean => fs.readdirSync(path.dirname(petalDirOf(repo))).some((key) => key !== path.basename(petalDirOf(repo)) && (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(petalDirOf(repo)), key, 'lock.json'), 'utf8')).enabled === true; } catch { return false; } })());
+    const off = await waitFor(() => { const lock = JSON.parse(fs.readFileSync(lockFile, 'utf8')) as { enabled: boolean }; return !lock.enabled && (othersOn() || !fs.readFileSync(settingsFile, 'utf8').includes('test-lock')) ? true : null; }, 6000);
+    check(off, `turning it off saves her choice and removes the lock's entry unless another repo's lock is on: ${JSON.stringify({ othersOn: othersOn(), settings: fs.readFileSync(settingsFile, 'utf8').trim().slice(0, 120) })}`);
 
     // 8 A repo with no suite: Ask Claude starts the task's testing agent under a session id Petal remembers.
     fs.rmSync(suiteFile, { force: true }); // another session removed the repo's suite
@@ -278,7 +309,7 @@ export async function prdTasksCheck(kit: Kit, { win, openTab }: Pick<TabsDeps, '
     const testerTab = await waitFor(() => tabOfAgent(TESTER), 8000);
     const fixerTab = await waitFor(() => tabOfAgent(FIXER), 8000);
     const titles = await waitFor(async () => { const t: string[] = await js(`[${JSON.stringify(testerTab)}, ${JSON.stringify(fixerTab)}].map((id) => PastelTerm.tabs.get(id)?.element.title ?? '')`); return t[0]?.startsWith('Quinn') && t[1]?.startsWith('Fixie') ? t : null; }, 8000);
-    check(titles && titles[0] === 'Quinn · Fix the cart total' && titles[1] === 'Fixie · Fix the cart total', `each agent's terminal is titled with its name and the task: ${JSON.stringify(titles ?? await js(`[${JSON.stringify(testerTab)}, ${JSON.stringify(fixerTab)}].map((id) => PastelTerm.tabs.get(id)?.element.title ?? '')`))}`);
+    check(titles && titles[0]?.split('\n')[0] === 'Quinn · Fix the cart total' && titles[1]?.split('\n')[0] === 'Fixie · Fix the cart total', `each agent's terminal is titled with its name and the task: ${JSON.stringify(titles ?? await js(`[${JSON.stringify(testerTab)}, ${JSON.stringify(fixerTab)}].map((id) => PastelTerm.tabs.get(id)?.element.title ?? '')`))}`);
 
     // Quinn files a bug; the idle Fixie gets it. Then both work at once, and a failure seen mid-edit waits for a recheck.
     const criteriaBase = fs.readFileSync(criteriaFile, 'utf8');

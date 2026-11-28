@@ -80,7 +80,7 @@ export function testsLine(newestFirst: readonly PipelineRun[]): TestsLine | null
   return { runs: newestFirst.length, last: { id: last.id, name: runName(last), state: last.state, totals: last.totals } };
 }
 
-const STATE_WORD: Record<RunState, string> = { passed: 'passed', failed: 'failed', stopped: 'stopped', running: 'still running' };
+const STATE_WORD: Record<RunState, string> = { passed: 'passed', failed: 'failed', stopped: 'stopped', running: 'still running', inconclusive: 'inconclusive' };
 
 export function testsText({ runs, last }: TestsLine): string {
   const { passed, failed } = last.totals;

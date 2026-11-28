@@ -44,6 +44,7 @@ export interface UpdaterEnv {
   lastNotifiedVersion: () => string;
   saveNotifiedVersion: (version: string) => void;
   every: (ms: number, run: () => void) => void;
+  autoCheck: () => boolean; // Customize › Network: false skips the launch and timed checks; the menu check still runs
 }
 
 let updater: Updater | null = null;
@@ -87,8 +88,9 @@ export async function startUpdater(env: UpdaterEnv): Promise<string | null> {
   updater.on('update-downloaded', (info) => onDownloaded(env, info.version));
   updater.on('error', (error) => failed(env, error));
   check = () => { updater?.checkForUpdates().catch((error: Error) => failed(env, error)); };
-  check();
-  env.every(CHECK_EVERY_MS, check);
+  const checkIfAuto = (): void => { if (env.autoCheck()) check(); };
+  checkIfAuto();
+  env.every(CHECK_EVERY_MS, checkIfAuto);
   return null;
 }
 
@@ -193,4 +195,5 @@ export const liveEnv = (): UpdaterEnv => ({
   lastNotifiedVersion: () => configStore.load().updates.lastNotifiedVersion,
   saveNotifiedVersion: (version) => { configStore.save({ updates: { lastNotifiedVersion: version } }); },
   every: (ms, run) => { setInterval(run, ms).unref(); },
+  autoCheck: () => configStore.load().updates.autoCheck,
 });

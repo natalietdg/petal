@@ -2,7 +2,7 @@ import { Menu, type MenuItemConstructorOptions } from 'electron';
 import themesJson from '../themes.json';
 import { LOCAL_CATS } from '../shared/local-cats';
 import { READING_CHOICES } from '../shared/reading-choices';
-import { ACCEL, readingAccelerator, themeAccelerator } from '../shared/shortcuts';
+import { ACCEL, TAB_JUMPS, tabAccelerator, themeAccelerator } from '../shared/shortcuts';
 import type { TextStep } from '../shared/text-size';
 import type { Choice, Themes } from '../shared/types';
 
@@ -34,6 +34,8 @@ export interface MenuOptions {
   onNewTab: () => void;
   onCloseTab: () => void;
   onCycleTab: (delta: number) => void;
+  onGoToTab: (index: number) => void; // -1: the last tab
+  onNextWaiting: () => void;
   onToggleReader: () => void;
   onToggleHistory: () => void;
   onFindInReader: () => void;
@@ -51,7 +53,7 @@ export interface MenuOptions {
 }
 
 // Pure, so the Shortcuts guide's drift test can read every accelerator without Electron.
-export function menuTemplate({ currentTheme, onThemeSelected, currentCat, onCatSelected, currentScene, onSceneSelected, currentReading, onReadingSelected, onNewWindow, onNewTab, onCloseTab, onCycleTab, onToggleReader, onToggleHistory, onFindInReader, onToggleBoard, onToggleFocus, onToggleHeaders, onTextSize, onStopClaude, onOpenSettings, onOpenPetGuide, onOpenColourKey, onToggleShortcuts, onOpenRepo, onCheckForUpdates }: MenuOptions): MenuItemConstructorOptions[] {
+export function menuTemplate({ currentTheme, onThemeSelected, currentCat, onCatSelected, currentScene, onSceneSelected, currentReading, onReadingSelected, onNewWindow, onNewTab, onCloseTab, onCycleTab, onGoToTab, onNextWaiting, onToggleReader, onToggleHistory, onFindInReader, onToggleBoard, onToggleFocus, onToggleHeaders, onTextSize, onStopClaude, onOpenSettings, onOpenPetGuide, onOpenColourKey, onToggleShortcuts, onOpenRepo, onCheckForUpdates }: MenuOptions): MenuItemConstructorOptions[] {
   const themeItems: MenuItemConstructorOptions[] = Object.entries(themes).map(([id, theme], index) => ({
     label: theme.label,
     type: 'radio',
@@ -74,13 +76,19 @@ export function menuTemplate({ currentTheme, onThemeSelected, currentCat, onCatS
     click: () => onSceneSelected(id),
   }));
 
-  const readingItems: MenuItemConstructorOptions[] = READING_CHOICES.map(([id, label], index) => ({
+  // No accelerators: ⌥⌘N is iTerm's window switch.
+  const readingItems: MenuItemConstructorOptions[] = READING_CHOICES.map(([id, label]) => ({
     label,
     type: 'radio',
     checked: id === currentReading,
-    accelerator: readingAccelerator(index),
     click: () => onReadingSelected(id),
   }));
+
+  // ⌘1–8 and ⌘9 (last), hidden like Chrome's: the Shortcuts guide lists them.
+  const tabJumpItems: MenuItemConstructorOptions[] = [
+    ...Array.from({ length: TAB_JUMPS }, (_, index): MenuItemConstructorOptions => ({ label: `Tab ${index + 1}`, accelerator: tabAccelerator(index), click: () => onGoToTab(index), visible: false, acceleratorWorksWhenHidden: true })),
+    { label: 'Last Tab', accelerator: ACCEL.lastTab, click: () => onGoToTab(-1), visible: false, acceleratorWorksWhenHidden: true },
+  ];
 
   return [
     {
@@ -114,6 +122,8 @@ export function menuTemplate({ currentTheme, onThemeSelected, currentCat, onCatS
         // Ctrl+Tab too, as in Safari and Terminal.
         { label: 'Next Tab', accelerator: ACCEL.nextTabCtrl, click: () => onCycleTab(1), visible: false, acceleratorWorksWhenHidden: true },
         { label: 'Previous Tab', accelerator: ACCEL.previousTabCtrl, click: () => onCycleTab(-1), visible: false, acceleratorWorksWhenHidden: true },
+        ...tabJumpItems,
+        { label: 'Go to Next Waiting', accelerator: ACCEL.nextWaiting, click: onNextWaiting },
         { type: 'separator' },
         { label: 'Close Tab', accelerator: ACCEL.closeTab, click: onCloseTab },
         { role: 'close', label: 'Close Window', accelerator: ACCEL.closeWindow },

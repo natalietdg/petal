@@ -1,0 +1,256 @@
+{
+  "persona": "Heavy Claude Code devs",
+  "slug": "heavy-devs",
+  "who": "Engineers who run three to ten Claude Code sessions at once across worktrees and repos, lean on subagents and long autonomous runs, and treat their own attention and review time as the scarce resource.",
+  "summary": "They want one place that tells them which session needs them right now, what each finished run actually changed, and how much of their plan it cost, without leaving the terminal workflow they trust. A reader is welcome only if it shortens review and triage; anything decorative or that adds a click between them and the next waiting session reads as overhead.",
+  "findings": {
+    "lookingFor": [
+      {"text": "Ambient awareness of which session is blocked on them, across every tab and repo, without polling each terminal.", "sources": [1, 2, 7, 20]},
+      {"text": "A review surface that prepares the diff for them, since review, not generation, is the bottleneck once more than two or three agents run.", "sources": [5, 6, 7, 14]},
+      {"text": "Visibility into subagents, including background and nested ones: what each did, its status, tokens and cost.", "sources": [9, 10]},
+      {"text": "Worktree isolation that also covers what worktrees do not: env files, installs, ports and shared databases.", "sources": [8, 15, 19]},
+      {"text": "A reliable way back into old sessions; the built-in resume picker has repeatedly hidden most of their history.", "sources": [17]}
+    ],
+    "frictions": [
+      {"text": "Missing the moment a session waits for input; the human noticing is now slower than the model.", "sources": [1, 2, 20]},
+      {"text": "Idle notifications fire while background subagents are still running, so 'done' is ambiguous.", "sources": [3]},
+      {"text": "Clicking a notification does not land on the session that raised it.", "sources": [4]},
+      {"text": "Context-switching cost between terminals eats the parallelism gain past about five sessions.", "sources": [6, 8]},
+      {"text": "Plan limits run out mid-afternoon under parallel load, and the displayed reset is not trusted.", "sources": [12]},
+      {"text": "The terminal destroys scrollback and collapses wide tables, so long answers are hard to reread.", "sources": [11, 18]},
+      {"text": "Fresh worktrees lack env files, share ports and can share node_modules, so parallel dev servers collide.", "sources": [8, 15, 19]}
+    ],
+    "expectations": [
+      {"text": "A status per session (working, blocked, done, failed) visible at a glance, like Warp's agent panel and notification mailbox.", "sources": [7, 21]},
+      {"text": "Background runs with auto-accept, plus review-before-apply and checkout-before-push, as Claude Squad offers.", "sources": [16]},
+      {"text": "Per-agent context, token and cost numbers, and a replayable history of a multi-agent run.", "sources": [9]},
+      {"text": "Keep keyboard-first, terminal-native control; a GUI should add a big-screen view, not replace the TUI.", "sources": [13]}
+    ],
+    "intuitive": [
+      {"text": "One list of sessions grouped by status (needs input, working, completed) matches how they already triage.", "sources": [7, 20]},
+      {"text": "Pinning a finished session until its work is merged and deployed, instead of closing it.", "sources": [7]},
+      {"text": "Clicking an alert and landing on the exact session that raised it.", "sources": [4, 21]}
+    ],
+    "notIntuitive": [
+      {"text": "A single 'idle' signal that cannot tell 'Claude finished' from 'Claude is waiting while subagents run'.", "sources": [3]},
+      {"text": "Tables silently turning into stacked Header: value lists when the window narrows, with no setting to stop it.", "sources": [18]},
+      {"text": "Resume pickers that show five to ten sessions while hundreds exist on disk.", "sources": [17]}
+    ],
+    "smart": [
+      {"text": "Having the agent prepare the review (annotated changes, explained diffs) before a human opens it.", "sources": [6]},
+      {"text": "Isolating each agent in its own worktree and branch by default.", "sources": [14, 16]},
+      {"text": "A menu-bar or dock count of sessions waiting, readable without switching apps.", "sources": [20, 21]}
+    ],
+    "notSmart": [
+      {"text": "Tools that scrape terminal text for agent state instead of using events, so stale or unknown states go unreported.", "sources": [9]},
+      {"text": "Assuming a worktree isolates everything; ports, databases and symlinked installs still collide.", "sources": [15, 19]},
+      {"text": "Heavy per-session memory; each Claude CLI already costs about 700 MB, so a wrapper that adds weight per tab compounds it.", "sources": [22]}
+    ],
+    "improvements": [
+      {"text": "A 'next waiting session' jump and notifications that focus the right session.", "sources": [1, 2, 4]},
+      {"text": "A distinct 'all work done, including background agents' state.", "sources": [3]},
+      {"text": "Readable background subagent output, not just a completion ping.", "sources": [10]},
+      {"text": "A per-plan usage meter that shows which session is burning the weekly allowance.", "sources": [9, 12]},
+      {"text": "Worktree setup that copies env files and assigns ports, plus clean merge-and-remove at the end.", "sources": [8, 15]}
+    ]
+  },
+  "sources": [
+    {"id": 1, "title": "anthropics/claude-code #36885: Notification when Claude Code is waiting for user input", "url": "https://github.com/anthropics/claude-code/issues/36885", "quote": "The bottleneck increasingly isn't Claude's speed — it's the human noticing that Claude is waiting."},
+    {"id": 2, "title": "anthropics/claude-code #38143: Notification palette for multi-tab attention management", "url": "https://github.com/anthropics/claude-code/issues/38143", "quote": "Power users running multiple parallel Claude Code sessions (e.g. one per feature branch) currently have no ambient awareness of which sessions are idle vs. waiting."},
+    {"id": 3, "title": "anthropics/claude-code #45781: Add BackgroundTasksIdle notification event", "url": "https://github.com/anthropics/claude-code/issues/45781", "quote": "The only notification I care about is when all work is truly done and Claude needs my input."},
+    {"id": 4, "title": "anthropics/claude-code #30672: Notification click should focus the correct terminal window", "url": "https://github.com/anthropics/claude-code/issues/30672", "quote": "The user has no way to jump directly to the session that needs attention."},
+    {"id": 5, "title": "Simon Willison: Embracing the parallel coding agent lifestyle", "url": "https://simonwillison.net/2025/Oct/5/parallel-coding-agents/", "quote": "the natural bottleneck on all of this is how fast I can review the results"},
+    {"id": 6, "title": "Superset (Paradev): Roadmap to 100 agents", "url": "https://paradev.com/blog/roadmap-to-100-agents", "quote": "Right now, most of our agents spend more time waiting for us to review their work than they spend doing it."},
+    {"id": 7, "title": "Mergify: How I work with parallel agents", "url": "https://mergify.com/blog/how-agents-work-with-parallel-agents", "quote": "For monitoring, status is explicit: I see at a glance which session is waiting on me instead of polling each one."},
+    {"id": 8, "title": "Coding with Roby: Git Worktrees Are the Future (Parallel Agents)", "url": "https://codingwithroby.substack.com/p/git-worktrees-are-the-future-parallel", "quote": "Past five sessions, the context-switching tax between terminals eats the parallelism gain."},
+    {"id": 9, "title": "anthropics/claude-code #24537: Agent Hierarchy Dashboard", "url": "https://github.com/anthropics/claude-code/issues/24537", "quote": "It was never meant to be a control plane for 7 concurrent subagents across multiple sessions."},
+    {"id": 10, "title": "anthropics/claude-code #43829: Background agent results should be viewable like foreground agent output", "url": "https://github.com/anthropics/claude-code/issues/43829", "quote": "only the completion notification is surfaced — the full agent output is invisible to the user."},
+    {"id": 11, "title": "anthropics/claude-code #41965: flicker-free rendering destroys terminal scrollback by default", "url": "https://github.com/anthropics/claude-code/issues/41965", "quote": "With claude code >2.1.87 there basically is no scrollback (only 1-2 pages of scrollback exists at any time)."},
+    {"id": 12, "title": "anthropics/claude-code #69904: Max 20x weekly limit exhausted in ~3h", "url": "https://github.com/anthropics/claude-code/issues/69904", "quote": "After ~3 hours of a workflow I have run for weeks, `/usage` showed the session at 47% but the weekly (all models) at 85%."},
+    {"id": 13, "title": "Hacker News: Why are we emotionally tied to command line interfaces (mirror)", "url": "https://hn.svelte.dev/item/48267432", "quote": "but if I have to choose between the two, I prefer the TUI."},
+    {"id": 14, "title": "madewithlove: Conductor, running multiple AI coding agents in parallel", "url": "https://madewithlove.com/blog/conductor-running-multiple-ai-coding-agents-in-parallel/", "quote": "Setup friction is real."},
+    {"id": 15, "title": "Claude Code worktrees isolate files, and nothing else", "url": "https://sawinyh.com/blog/claude-code-worktrees-one-agent-per-checkout/", "quote": "Ports belong to the machine, not the checkout."},
+    {"id": 16, "title": "smtg-ai/claude-squad README", "url": "https://github.com/smtg-ai/claude-squad", "quote": "Review changes before applying them, checkout changes before pushing them"},
+    {"id": 17, "title": "anthropics/claude-code #26123: /resume is broken, session history inaccessible", "url": "https://github.com/anthropics/claude-code/issues/26123", "quote": "Session data is NOT lost — `.jsonl` files are intact on disk — but there is no working UI to access them."},
+    {"id": 18, "title": "anthropics/claude-code #82950: Make the markdown-table fallback configurable", "url": "https://github.com/anthropics/claude-code/issues/82950", "quote": "Markdown tables in Claude's output silently stop being tables when the terminal is narrow"},
+    {"id": 19, "title": "DEV: How to keep parallel coding agents from stepping on each other", "url": "https://dev.to/sahil_kat/how-to-keep-parallel-coding-agents-from-stepping-on-each-other-e5g", "quote": "Three agents running migrations simultaneously against the same Postgres database will step on each other."},
+    {"id": 20, "title": "DEV: How I stopped losing time to stalled Claude Code sessions", "url": "https://dev.to/ccnotifier/how-i-stopped-losing-time-to-stalled-claude-code-sessions-28ji", "quote": "I tracked every time I came back to my terminal and found Claude Code waiting for my input."},
+    {"id": 21, "title": "Warp docs: Agent notifications", "url": "https://docs.warp.dev/agents/capabilities/agent-notifications/", "quote": "The notification mailbox is a sidebar panel that collects all agent notifications in one place."},
+    {"id": 22, "title": "anthropics/claude-code #61425: Excessive memory usage, ~700 MB RSS per CLI instance", "url": "https://github.com/anthropics/claude-code/issues/61425", "quote": "Each claude CLI process consumes ~700 MB of RSS memory, even at idle with no active task running."}
+  ],
+  "scenarios": [
+    {
+      "id": "heavy-devs-01",
+      "title": "Six sessions, one is silently waiting",
+      "situation": "It is 11am and six sessions run across three repos. One hit a permission prompt twenty minutes ago while she was reading a PR in the browser. She only finds out by cycling tabs with the Next Tab shortcut, one at a time.",
+      "job": "When several sessions run while I am elsewhere, I want to be pulled to the one that is blocked on me, so I can unblock it before the whole run stalls.",
+      "feature": "Waiting button (Board's Waiting on you lane, dock badge, macOS notification)",
+      "works": "One ranked list across every window and headless child, a dock badge count, and a notification whose click opens that exact need, which is the thing issue #30672 says terminals cannot do.",
+      "lacks": "No keyboard path to it: there is no 'next waiting session' shortcut and no ⌘1–9 tab jump (⌘1–N switches themes). Petal also cannot tell 'Claude finished' from 'Claude idle while background subagents still run', the ambiguity users ask Anthropic to fix. Assumption to validate: whether the reply notification and the needs-you notification double-fire on the same turn; check by triggering a permission prompt with Petal unfocused.",
+      "fix": "Add a 'Go to next waiting' shortcut that cycles through the Waiting list, and label items where background agents are still running.",
+      "severity": "high",
+      "sources": [1, 2, 3, 4, 20],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "The permission card itself is great: a loud 'Claude needs your permission · answer below' with the exact ls command and the three real options as buttons, and the Board pill grows a pink '1'. But in that same capture the Sessions pill reads 'No sessions yet' while a session is plainly blocked, so the one place I glance at lies to me. The Board's Waiting / Working / Idle chips are the right triage shape, yet I still have to open the Board and click, there is no keystroke to jump to the next waiting session, and nothing says whether an 'Idle' card still has background agents running. No capture shows the macOS notification or dock badge, so I can't confirm the click-to-focus promise.", "captures": ["snapshot-permission-bar-paleSky.png", "snapshot-panel-paleSky.png", "snapshot-gaps-board-outside-nightPastel-1600.png", "snapshot-sessions-agents-paleSky.png"]},
+        {"round": 2, "verdict": "partly", "notes": "This is the fix I asked for: the pill now reads 'Sessions · 2 waiting · 1 busy · 5 open', the Board badge agrees at 2, and a Waiting strip above the reply box names the oldest question, its session and '40m ago' with '+1 more'; after ⌘J the strip rolls to the next one ('Morning or evening reminders? · add a watering schedule · 5m ago'). What still bites: the session I jumped to says 'DOING nothing, waiting for you' while its header chip says 'Agents · 1 running', and the strip row carries no 'agents still running' tag, so 'done vs. waiting on subagents' is still mine to work out. ⌘J is not hinted anywhere on screen, and the notification and dock badge remain uncaptured.", "captures": ["snapshot-pu-waiting-strip-paleSky.png", "snapshot-pu-next-waiting-paleSky.png", "snapshot-pu-waiting-strip-nightPastel.png"]}
+      ]
+    },
+    {
+      "id": "heavy-devs-02",
+      "title": "End-of-day review of four finished branches",
+      "situation": "At 5pm four worktree sessions report done. He has to decide which branch to merge first and needs to read each one's total change against main, not reply by reply. Today he opens each tab, scrolls to find the Code review tabs, and loses track of which he has already read.",
+      "job": "When several agents finish around the same time, I want their combined changes laid out for review in one queue, so I can merge the good ones and send the rest back without rereading transcripts.",
+      "feature": "Code review (N) tab per reply, rolled up per task on the Board; PRs (N)",
+      "works": "Changes are split into functions and explained by a reviewer Claude, subagent changes included, and the PRs tab gives a deploy order and an 'Is main safe for prod?' check. This is the 'agent prepares your review' idea that Superset argues for.",
+      "lacks": "Review is anchored to replies and tasks, not to a branch's diff against main, and there is no reviewed or unreviewed state, no queue across sessions, and no merge or send-back action. The reviewer Claude also spends tokens on every code-changing reply, which matters to people already near their weekly cap.",
+      "fix": "Add a 'Ready to review' lane on the Board listing finished sessions with a branch-vs-main diff and a Reviewed tick.",
+      "severity": "high",
+      "sources": [5, 6, 7, 14, 16],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "Code review lives as a small 'Code review (2)' tab next to each Reply, so reviewing four branches means four tabs times N replies, exactly the scroll-and-forget loop I have today. The 'Explain every function · ~7,900 tokens' button and 'What Claude wrote while making these changes' are smart, but showing a token price on every review with no plan context makes me hesitate to press it, and one capture already shows '1 function got no answer. Retry them below.' There is no branch-vs-main view, no Reviewed tick, and the Board shows 'Idle' cards with Close as the only action, so nothing tells me which finished session still needs my eyes.", "captures": ["snapshot-code-review-reader.png", "snapshot-code-review-history-light.png", "snapshot-gaps-board-outside-nightPastel-1600.png", "snapshot-gaps-board-ended-paleSky-1600.png"]},
+        {"round": 2, "verdict": "partly", "notes": "The Ready to review lane is the right unit at last: 'count quantities in the cart · feature-cart · 1 commit ahead of main · 1 file · +2 −0', per-file counts, Open diff and a Reviewed tick, so branch-vs-main replaces reply-by-reply. But the lane sits below the session cards, under the fold, and the capture has one branch, so I can't see how four line up or in what order. The only actions are Open diff and Reviewed: no send-back-to-Claude, and Merge and remove (board-review-lane.ts:143) only appears for Petal-made worktrees, so a branch from a terminal session gets no merge path.", "captures": ["snapshot-pu-board-review-paleSky.png", "snapshot-pu-board-review-nightPastel.png"]}
+      ]
+    },
+    {
+      "id": "heavy-devs-03",
+      "title": "New worktree starts, then the dev server collides",
+      "situation": "She ticks New worktree in Open Repo for a second feature on the same app. Claude starts in the fresh checkout, runs the dev server, and fails: no .env, no node_modules, and port 3000 is taken by the first worktree. Two days later ~/.petal/worktrees holds a dozen stale checkouts.",
+      "job": "When I branch a task into its own worktree, I want it ready to run and easy to retire, so I can parallelise without babysitting setup and cleanup.",
+      "feature": "Open Repo (⌘O) › New worktree",
+      "works": "One checkbox creates a branch off main in ~/.petal/worktrees, works from inside an existing worktree, and refuses clashing names with a plain reason.",
+      "lacks": "Petal copies nothing: no .worktreeinclude or .env handling, no install step, no port offset. Interactive worktrees have no remove or merge path; worktree removal exists in code only for Factory jobs (factory-jobs-store.ts removeWorktree).",
+      "fix": "Honour .worktreeinclude when creating the worktree, and add a 'Merge and remove worktree' action on the session's Board card.",
+      "severity": "high",
+      "sources": [8, 14, 15, 19],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "The picker gives me a 'New worktree' checkbox and an optional name, which is a fast start. But the capture shows 'Pick a repo. A new worktree needs one.' while 'Home folder ~' is highlighted as the selection, and 'No git repos found in your home folder' at the bottom, so the dialog contradicts itself. Nothing in it mentions env files, installs, ports or a base branch, and the Board cards offer only Close, so the stale-worktree pile and the port-3000 collision are both untouched.", "captures": ["snapshot-gaps-worktree-paleSky.png", "snapshot-gaps-worktree-nightPastel.png"]},
+        {"round": 2, "verdict": "partly", "notes": "Judged mostly from code, since no new capture shows the worktree flow: session-worktree.ts now copies whatever .worktreeinclude lists, so my .env arrives, and the review lane offers Merge and remove / Remove worktree, refusing on uncommitted changes. That fixes setup files and the stale-checkout pile for worktrees Petal made. Still nothing for installs or ports, so the second dev server still dies on 3000, and the round-1 picker contradiction ('Pick a repo' with Home highlighted) has no new capture to show it was fixed.", "captures": ["snapshot-pu-board-review-paleSky.png", "snapshot-gaps-worktree-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "heavy-devs-04",
+      "title": "Weekly limit gone by Wednesday afternoon",
+      "situation": "Five sessions plus a test loop run since 9am. At 3pm Claude stops: the weekly allowance is spent. She cannot tell which session or background job burned it, and the Board card only showed '1.0M new tokens' with no sense of what that means against her plan.",
+      "job": "When I run many sessions on one plan, I want to see the burn rate per session against my 5-hour and weekly limits, so I can pause the expensive one before I am locked out.",
+      "feature": "None yet (Board cards show per-session token counts; Library shows its own build cost)",
+      "works": "Per-session token counts on Board cards and up-front token estimates for Library jobs show Petal already counts spend.",
+      "lacks": "No plan-level view: no 5-hour or weekly percentage, no reset time, no ranking of which session or Petal background job (reviewer Claude, test loop, Library) is spending most. Assumption to validate: that a /usage-equivalent number is readable from local state; check what Claude Code writes to disk or exposes to a statusline.",
+      "fix": "Put a usage meter in the Sessions pill, plus a 'top spender' line on the Board, including Petal's own background calls.",
+      "severity": "high",
+      "sources": [9, 12],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "Numbers are everywhere but none answer my question: '1.0M new tokens' on a Board card, 'About 3,700 tokens to read, 600 to write' under the reader header, '~7,900 tokens' on the review button, and nothing against my 5-hour or weekly plan. The pill does say 'your limit is 2' and offers to close the oldest idle Claude, but that limit is a session count, and using the word 'limit' there will make me think it knows my plan when it doesn't. History also asks me to turn on naming that 'uses your Claude plan' without saying how much.", "captures": ["snapshot-gaps-board-outside-nightPastel-1600.png", "snapshot-sessions-limit-paleSky.png", "snapshot-pill-paleSky.png", "snapshot-history-paleSky.png"]},
+        {"round": 2, "verdict": "partly", "notes": "The Board now opens with 'Last 5 hours: 12k new tokens · last 7 days: 12k new · most: plan the raised beds, 6.0k', which finally matches the 5-hour and weekly windows and names a top spender. It is still raw tokens with no percentage, no reset time and no plan ceiling, so 12k could be 1% or 90% of my week, and it only lives on the Board, not in the pill I glance at. No capture shows a Petal background call (reviewer, Testing) appearing as a spender, and the per-reply 'About 3,700 tokens to read, 600 to write' line is still on every page.", "captures": ["snapshot-pu-board-usage-paleSky.png", "snapshot-pu-board-usage-nightPastel.png", "snapshot-pu-usage-limit-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "heavy-devs-05",
+      "title": "What did the background subagent actually do?",
+      "situation": "Claude launched three background subagents to refactor modules and reported 'done'. He wants each agent's own report and steps before trusting the summary, but Claude Code only gives a completion ping and machine-readable output files.",
+      "job": "When subagents run out of sight, I want each one's work readable like a normal reply, so I can trust or reject it without writing extraction scripts.",
+      "feature": "Agents chip and agent panel timeline; Code review shows what a background subagent built",
+      "works": "The Agents chip lists every subagent in the session, the side panel shows one agent's live timeline, and Code review attributes code to the subagent that wrote it.",
+      "lacks": "The panel shares the Notes slot, so it is one agent at a time with no side-by-side view or tree of who spawned whom. Assumption to validate: whether nested subagents (spawned by a subagent) appear at all; check with a general-purpose agent that dispatches its own Task.",
+      "fix": "Show the agent tree (parent, child, status, tokens) in the Agents chip, and render each agent's final report as a reader page.",
+      "severity": "medium",
+      "sources": [9, 10],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "This is the best thing I saw: 'Agents · 1 running' opens a list with start time and duration per agent, and the side panel shows 'Tidy the print styles · running · 4m · 2 tool calls' with Read and Bash steps and expandable Output. That is exactly the visibility Claude Code hides. Missing: no tokens per agent, no parent/child tree, one agent at a time, and the counts disagree (the pill says '6 agents' while the only working card says '5 agents'). In the agent code-review capture the reply just says 'A background agent is adding it.' then 'The discount is built.' with no link from that line to the agent's own report.", "captures": ["snapshot-agents-dropdown-paleSky.png", "snapshot-agents-panel-paleSky.png", "snapshot-sessions-agents-paleSky.png", "snapshot-agent-code-review-light.png"]},
+        {"round": 2, "verdict": "partly", "notes": "Read report works: the side panel shows 'Check the header spacing · done · 7m · 2 tool calls' with its final report set as a headline and dek ('Header spacing checked. Nothing overlaps at 800px.'), so I can read the agent's own words, not just a ping. The tree and per-agent tokens exist in code (agents-menu-rows.ts depth and tokens), but the gate's dropdown capture is still a flat three-row list with times and no token figures, so I can't confirm nested agents show. It is still one agent at a time in a narrow panel, and the main reply still doesn't link a line like 'a background agent is adding it' to that agent's report.", "captures": ["snapshot-pu-agents-report-paleSky.png", "snapshot-pu-agents-report-nightPastel.png", "snapshot-agents-dropdown-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "heavy-devs-06",
+      "title": "Rereading a long plan the terminal already ate",
+      "situation": "An hour into a session she wants to reread Claude's migration plan from earlier. The terminal kept two pages of scrollback, and the comparison table collapsed into Header: value stacks in her narrow split pane.",
+      "job": "When a long answer scrolls away or degrades in the terminal, I want it as a stable, findable page, so I can reread and act on it later.",
+      "feature": "The reader (Newspaper, Magazine, Print and Book looks), Find in Reader (⌘F), Focus (⌘⇧F)",
+      "works": "This is Petal's core and it lands: every reply is a page that keeps its tables, code colours and diffs, is searchable with ⌘F, and survives terminal re-renders.",
+      "lacks": "The styling serves leisure reading more than triage. Pets, scenes, a two-page Book spread and serif magazine looks cost screen space a power user wants for dense content, and heavy users already doubt GUIs over the TUI. Assumption to validate: that heavy users would switch to a denser look if offered; check with a 5-person preference test on one long technical reply.",
+      "fix": "Ship a dense 'Terminal' reading look (monospace headings, tight spacing, no scene) as a one-click choice for this persona.",
+      "severity": "medium",
+      "sources": [11, 13, 18],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "The core works: each reply becomes a page with a headline, and the CONTENTS rail on the left lets me jump back to any earlier answer, which my terminal can't. But the reply body runs 'DONE renamed the app... Watch out: the old Pastel Term window... Decide: swap it into /Applications' together as one serif paragraph, so the structure Claude gave it is flattened much like the terminal's table fallback. Above the content I get Replies/Confirmed, a star, Notes, Add to Library, a token line, and a NEXT block repeated twice ('NEXT ▾' then 'NEXT run claude...'), and a pixel cat sits in the right margin; that is a lot of chrome before the first line of the plan. No capture shows a wide table or ⌘F, so I can't confirm those.", "captures": ["snapshot-conversation-top.png", "snapshot-pill-paleSky.png", "snapshot-contents-rail-paleSky.png"]},
+        {"round": 2, "verdict": "partly", "notes": "The Terminal look is what I asked for in spirit: a mono headline 'Sections now fold under the summary.' at sane size, a mono 'Latest reply · 05:25 PM' rule, and the page reads denser than the serif looks. But the DOING / NEXT block still appears twice (once under the header, again under the headline), the pixel cat still sits in the margin in the 'dense' look, and the token line plus five header controls still come before the content. 'Just the answer' on the Newspaper look leaves a two-line display headline cut off by the reply box, so on a laptop it hides the answer it promises; no capture shows a wide table or a code-block Copy in the Terminal look.", "captures": ["snapshot-pu-terminal-look-nightPastel.png", "snapshot-pu-terminal-look-paleSky.png", "snapshot-pu-just-answer-on-paleSky.png", "snapshot-pu-just-answer-off-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "heavy-devs-07",
+      "title": "Finding last Tuesday's session among hundreds",
+      "situation": "A bug resurfaces and he remembers fixing something similar in a worktree last week. claude --resume shows a handful of sessions and not the one he needs. He knows a phrase from the conversation, not the session ID.",
+      "job": "When I need an old session back, I want to find it by what was said and where, so I can resume with its context instead of starting cold.",
+      "feature": "History (⌘Y) with conversation search; resume notes in ~/.petal/resume",
+      "works": "History lists every past session from the Claude folder, search reads the conversations, and a session opens in a new tab or the current one. This directly answers the 'data is intact but no UI' complaint.",
+      "lacks": "Resume notes are files in ~/.petal/resume with no confirmed in-app surface. Assumption to validate: whether History can filter by repo, worktree or branch; check history-list.ts for such filters and test with sessions from two worktrees of one repo.",
+      "fix": "Add repo and branch filters to History and show the resume note as the preview for sessions Petal closed.",
+      "severity": "medium",
+      "sources": [17],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "'Search titles, notes and conversations' is the exact affordance claude --resume lacks, and Open plus 'Send to Claude' on the preview gets me back in one click. But the empty state says 'No sessions this past week', which makes me wonder whether last Tuesday is even in scope, and there is no repo, worktree or branch filter, only Recent / A–Z / Headless runs. Each list row prints the full raw path wrapped over three lines, so with hundreds of sessions I'd see maybe five per screen; the repo name and branch should lead, not a /private/tmp path.", "captures": ["snapshot-history-paleSky.png", "snapshot-code-review-history-light.png", "snapshot-agent-code-review-light.png"]},
+        {"round": 2, "verdict": "partly", "notes": "Much better: repo and branch dropdowns ('shop', 'feature-cart') sit under the search, and the row now leads 'Cart totals · shop · feature-cart · Today 05:24 PM · 2 messages' with the raw path cut to one truncated line. But in that same capture the only listed session is 'Cart totals' while the preview pane shows 'plan the raised beds' from garden-planner, so after filtering I'm looking at the wrong session's transcript, which kills trust in the filter. The 'Where it stopped' resume-note preview isn't visible in any capture.", "captures": ["snapshot-pu-history-filters-paleSky.png", "snapshot-pu-history-filters-nightPastel.png"]}
+      ]
+    },
+    {
+      "id": "heavy-devs-08",
+      "title": "Two agents edit the same file",
+      "situation": "Two sessions in the same repo both touch the auth middleware; one is tightening a check while the other loosens it to fix a test. She finds out at merge time.",
+      "job": "When parallel agents overlap, I want to be warned before they diverge, so I can sequence them instead of untangling a conflict later.",
+      "feature": "Clash notice (warning when two sessions edit the same file) and Board tasks",
+      "works": "A line under the status strip names the clash, offers a one-click heads-up to the other session, never stops anything, and the Activity feed logs clashes.",
+      "lacks": "It fires after the second edit, only at file level, and says nothing about shared ports, databases or migrations, which is where worktree users actually collide. Assumption to validate: whether sessions in different worktrees of one repo count as 'this repo' for clash matching; check shared/file-clash.ts path keys with two worktrees.",
+      "fix": "Match clashes across worktrees by repo-relative path, and let a Board task declare the files or areas it owns so overlap is flagged on assignment.",
+      "severity": "medium",
+      "sources": [15, 19],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "No capture of the clash notice is in the set, so this is judged from code. findClashes only compares sessions whose root is identical, and repoRoot (main/repo-label.ts) stops at the first folder holding a .git entry, which for a worktree is the worktree folder itself; so two worktrees of one repo never clash, and that is precisely how I run parallel agents. Within a single checkout it only looks back 15 minutes (CLASH_WINDOW_MS) and fires after both edits land, so for my setup the warning effectively never comes.", "captures": []},
+        {"round": 2, "verdict": "partly", "notes": "file-clash.ts now keys sessions by the main checkout they belong to (repoKeyOf, the 'repo' field), so two worktrees of one repo can clash, which was the round-1 blocker. The capture shows a clean 'CLASH Also being edited in document the cart api: src/cart.ts' line with Send heads-up, but that session is 'shop · main', so no capture proves the cross-worktree case. It still fires only after both edits land, inside a 15-minute window, at file level, with nothing on ports, databases or migrations.", "captures": ["snapshot-clash.png"]}
+      ]
+    }
+  ],
+  "round1": {
+    "overall": "Petal gets closer than any terminal to the control plane I want: the Board's Waiting/Working/Idle chips, the permission card with real buttons, and the Agents dropdown with per-agent tool timelines are things I would actually use. It falls down on trust and throughput: the Sessions pill says 'No sessions yet' while a permission prompt is waiting, the pill and Board disagree on open and agent counts, and token numbers appear everywhere with no plan context. Review, worktrees and clashes are built for one session at a time, not the five-worktree afternoon I actually have. It is still a reader with triage bolted on rather than a triage tool that reads well.",
+    "intuitive": [
+      "Board filter chips 'Waiting · Working · Idle' with counts match how I already triage.",
+      "Permission card shows the exact command and the real Yes / allow-for-project / No options as buttons.",
+      "Agents chip dropdown lists each subagent with start time and duration, and the side panel shows its Read/Bash steps with Output.",
+      "History search covers conversations, not just titles.",
+      "Board card 'Doing / Next' lines tell me where a session is without opening it."
+    ],
+    "notIntuitive": [
+      "Sessions pill reads 'No sessions yet' while a session is blocked on a permission prompt.",
+      "Counts disagree: pill '2 open' vs Board '3 open'; pill '6 agents' vs card '5 agents'.",
+      "'your limit is 2' is a session-count cap but reads like a plan or usage limit.",
+      "Worktree picker says 'Pick a repo' while Home folder is highlighted as selected.",
+      "Token figures (1.0M, ~7,900, 3,700 to read) with no reference to my 5-hour or weekly plan.",
+      "History rows lead with a three-line raw path instead of repo and branch."
+    ],
+    "topAsk": "Make the Sessions pill a trustworthy, keyboard-reachable triage control: always-correct counts, a 'N waiting' state that never says 'No sessions yet' while something is blocked, and one shortcut that jumps to the next waiting session."
+  },
+  "round2": {
+    "overall": "Every scenario moved, and the triage loop now works: the pill says '2 waiting · 1 busy · 5 open' and agrees with the Board, the Waiting strip sits in every tab, and ⌘J walks me through the queue. Branch-level review, a 5-hour and 7-day token line, agent reports and repo/branch History filters are the right shapes, but each stops one step short of the decision I need: no send-back or merge for terminal branches, no plan percentage, no proof of nested agents, and a History preview that shows the wrong session. Nothing reached 'resolved' because the remaining gaps sit exactly where trust is decided. It now reads as a triage tool with a reader attached, which is the right way round.",
+    "better": [
+      "Pill and Board counts agree, and the pill names waiting sessions ('Sessions · 2 waiting · 1 busy · 5 open').",
+      "Waiting strip above the reply box in every tab, with session, age and '+1 more', and ⌘J rolls it to the next wait.",
+      "Ready to review lane with 'N commit ahead of main', per-file +/− counts, Open diff and a Reviewed tick.",
+      "Board usage line covers the last 5 hours and 7 days and names the top spender.",
+      "Read report shows an agent's own final report as a page in the side panel.",
+      "History leads rows with repo and branch and has repo and branch filters.",
+      "Clash matching keys on the main checkout, so worktrees of one repo can now clash (file-clash.ts)."
+    ],
+    "stillMissing": [
+      "Plan context for usage: percentage, ceiling and reset time, in the pill rather than only on the Board.",
+      "A send-back-to-Claude action and a merge path for branches from sessions Petal did not create.",
+      "Port and install handling for new worktrees; only .worktreeinclude files are copied.",
+      "A visible 'agents still running' tag on the Waiting strip row for a session that says it is waiting for me.",
+      "Captures of the macOS notification, dock badge, nested agent tree with tokens, and a cross-worktree clash."
+    ],
+    "newFriction": [
+      "History preview shows 'plan the raised beds' while the filtered list contains only 'Cart totals' (snapshot-pu-history-filters-paleSky.png).",
+      "The Ready to review lane sits below the session cards, under the fold of the Board.",
+      "The Terminal look still shows DOING/NEXT twice and keeps the pixel cat, so 'dense' is only partly dense.",
+      "⌘J and ⌘1–8 are not hinted anywhere on screen, so the new keyboard path is invisible unless you read the shortcuts guide."
+    ],
+    "topAsk": "Close the review loop on the Board: put Ready to review above the fold, add 'Send back to Claude' and a merge action for every branch (not just Petal-made worktrees), and show usage as a share of the plan beside it so I can decide what to merge, retry or pause in one place."
+  }
+}

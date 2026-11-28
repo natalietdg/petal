@@ -128,10 +128,16 @@ describe('the bundled skills', () => {
     expect(text('petal-testing-suite')).toMatch(/Never commit/);
   });
 
-  it('the testing skill keeps test code in Petal: a suite-folder tests dir and a runner config rooted at the checkout', () => {
+  it('the testing skill puts new suites\' tests in the repo, with the suite folder and its checkout-rooted config as the opt-out', () => {
     const suite = text('petal-testing-suite');
-    expect(suite).toContain('`<suite folder>/tests/`: the test code, mirroring the repo\'s test layout');
-    expect(suite).toContain('nothing test-related is written in the repo');
+    expect(suite).toContain('`<suite folder>/tests/`: test code kept in Petal instead of the repo, mirroring the repo\'s test layout');
+    expect(suite).toContain('Nothing test-related is written in the repo'); // the default mode
+    expect(suite).toContain('**Default, `"testsInRepo": true`:** test code goes in the repo'); // new suites: the repo's own test folder
+    expect(suite).toContain('A new `suite.json` you create gets `"testsInRepo": true`');
+    expect(suite).toContain('they stay in this mode, and nothing moves'); // older suites keep the suite folder
+    expect(suite).toContain('Never change `testsInRepo` in an existing `suite.json`');
+    expect(suite).toContain('Committing tests is her choice too: Petal never commits');
+    expect(suite).toContain('no `-u` or `--update-snapshots`');
     expect(suite).toContain('Tests already committed in the repo stay where they are');
     expect(suite).toContain('npx vitest run --config <suite folder>/vitest.config.mjs');
     expect(suite).toContain('root: repo,');

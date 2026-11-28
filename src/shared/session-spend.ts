@@ -28,6 +28,12 @@ export const contextNoticeDue = (spend: SessionSpend): boolean => contextPercent
 export const contextNotice = (spend: SessionSpend): string =>
   `Context about ${Math.round(contextPercent(spend) * 10) * 10}% full. /compact at a clean point.`;
 
+// "62%": how full the session's context is, for the Board card and the tab; null before Petal has counted it.
+export function contextPercentText(spend: SessionSpend | null | undefined): string | null {
+  if (!spend || !spend.contextWindow || !spend.contextTokens) return null;
+  return `${Math.min(100, Math.round(contextPercent(spend) * 100))}%`;
+}
+
 // The Board card's chip, only for a session past the threshold.
 export const spendChip = (tokens: number | null | undefined): string | null =>
   tokens && tokens >= BOARD_CHIP_NEW_TOKENS ? `${tokenText(tokens)} new tokens` : null;

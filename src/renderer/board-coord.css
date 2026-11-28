@@ -28,10 +28,9 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.board-task.claimed .board-label { background: var(--why-pill); color: var(--why-ink); }
-.board-task.working .board-label { background: var(--next-pill); color: var(--next-ink); }
+/* Only a blocked task asks for her: it keeps the fill; claimed, working and done are muted words. */
+.board-task:is(.claimed, .working, .done) .board-label { padding-inline: 0; background: none; color: var(--muted); }
 .board-task.blocked .board-label { background: var(--decide-pill); color: var(--decide-ink); }
-.board-task.done .board-label { background: var(--done-pill); color: var(--done-ink); }
 
 /* On a card: its task, and a clash chip. */
 .board-task { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; }
@@ -47,6 +46,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Under the card's own button: one line per clashing file, its chip and Pick one. */
+.board-clashes { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.board-clash-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin: 0; }
+.board-clash-line .board-clash { min-width: 0; }
+.board-clash-pick { min-height: 24px; font-size: 13px; }
+.board-clash-choose { font-size: 13px; }
 /* The reader's clash line, under the status strip. */
 .clash-notice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; margin-top: 8px; font: 13px/1.45 var(--ui-font); color: var(--reader-fg); }
 .clash-notice[hidden] { display: none; }
@@ -80,3 +85,26 @@
   font: 600 12px/1.5 var(--ui-font);
   white-space: nowrap;
 }
+
+/* How full each session's context is: neutral, then the watch colour from 60%, when a /compact is due. */
+.board-context {
+  align-self: flex-start;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--code-bg);
+  color: var(--muted);
+  font: 600 12px/1.5 var(--ui-font);
+  white-space: nowrap;
+}
+.board-context.is-high { background: var(--watch-pill); color: var(--watch-ink); }
+
+/* Since you last looked, the briefing (sessions-board.ts): each new item named, one click from where it happened. */
+.board-since-items { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; font: 13px/1.4 var(--ui-font); }
+.board-since-items[hidden] { display: none; }
+.board-since-open { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 24px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--reader-fg); font: inherit; text-align: left; cursor: pointer; }
+.board-since-open:hover:not(:disabled) { background: var(--code-bg); }
+.board-since-open:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+.board-since-badge { flex: none; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.board-since-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-since-session { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.board-since-more { padding: 2px 6px; color: var(--muted); }

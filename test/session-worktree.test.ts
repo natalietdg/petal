@@ -39,8 +39,8 @@ describe('worktree names', () => {
 });
 
 describe('a new worktree for a session', () => {
-  it('lands under ~/.petal/worktrees/<repoKey>/<name> on petal/<name>, branched from main, and Board groups it under the repo', () => {
-    const made = createSessionWorktree(repo, 'try-it');
+  it('lands under ~/.petal/worktrees/<repoKey>/<name> on petal/<name>, branched from main, and Board groups it under the repo', async () => {
+    const made = await createSessionWorktree(repo, 'try-it');
     expect(made).toEqual({ cwd: path.join(home, '.petal', 'worktrees', repoKey(repo), 'try-it') });
     const cwd = (made as { cwd: string }).cwd;
     expect(sh(cwd, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('petal/try-it');
@@ -48,16 +48,16 @@ describe('a new worktree for a session', () => {
     expect(repoLabel(cwd)).toBe(`${path.basename(repo)} · petal/try-it`);
   });
 
-  it('from inside a worktree, branches off the main checkout, not into a nested folder', () => {
-    const first = (createSessionWorktree(repo, 'one') as { cwd: string }).cwd;
-    expect(createSessionWorktree(first, 'two')).toEqual({ cwd: path.join(home, '.petal', 'worktrees', repoKey(repo), 'two') });
+  it('from inside a worktree, branches off the main checkout, not into a nested folder', async () => {
+    const first = ((await createSessionWorktree(repo, 'one')) as { cwd: string }).cwd;
+    expect(await createSessionWorktree(first, 'two')).toEqual({ cwd: path.join(home, '.petal', 'worktrees', repoKey(repo), 'two') });
   });
 
-  it('says why when the name is taken or the folder is not a repo', () => {
-    createSessionWorktree(repo, 'dup');
-    expect(createSessionWorktree(repo, 'dup')).toEqual({ note: 'A worktree named dup already exists. Pick another name.' });
+  it('says why when the name is taken or the folder is not a repo', async () => {
+    await createSessionWorktree(repo, 'dup');
+    expect(await createSessionWorktree(repo, 'dup')).toEqual({ note: 'A worktree named dup already exists. Pick another name.' });
     sh(repo, 'branch', 'petal/taken');
-    expect(createSessionWorktree(repo, 'taken')).toEqual({ note: 'The branch petal/taken already exists. Pick another name.' });
-    expect(createSessionWorktree(tempDir(), 'x')).toMatchObject({ note: expect.stringMatching(/needs a git repo/) });
+    expect(await createSessionWorktree(repo, 'taken')).toEqual({ note: 'The branch petal/taken already exists. Pick another name.' });
+    expect(await createSessionWorktree(tempDir(), 'x')).toMatchObject({ note: expect.stringMatching(/needs a git repo/) });
   });
 });

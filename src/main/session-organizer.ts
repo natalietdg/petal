@@ -167,12 +167,12 @@ function projectNames(store: OrganizerStore): string[] {
 // Organizer-owned and never tagged yet; her manual sessions are never due for tags.
 const needsTags = (session: ListedSession, tags: TagsData): boolean => !tags.sessions[session.sessionId];
 
-// No tokens on a session too young to name, or a pinned one that only grew; a pinned, never-tagged one is grouped once.
+// Each session is labelled once, ever: a stored label or a pinned name means done, however much it grew since.
 function needsLabel(session: ListedSession, store: OrganizerStore, tags: TagsData, openIds: Set<string>): boolean {
   if (!names.readyToName(session)) return false;
   const entry = store[session.sessionId];
   const pinned = names.pinned(session.sessionId);
-  const current = pinned || (entry && entry.mtimeMs === session.lastAt);
+  const current = Boolean(pinned || entry);
   if (current && !needsTags(session, tags)) return false;
   return !(openIds.has(session.sessionId) && Date.now() - session.lastAt < BUSY_WINDOW_MS);
 }
@@ -182,7 +182,7 @@ async function labelOne(session: ListedSession, store: OrganizerStore, { prompt,
   const turns = await readDigestTurns(session.file);
   if (!turns.first) throw new Error('No prompts in transcript');
   const hints = tagsStore.names().slice(0, MAX_TAG_HINTS); // deleted names are never in this list
-  const { tags: suggested, ...label } = parseLabel(await runClaude(promptFor(prompt, buildDigest(turns), session.cwd, projectNames(store), hints), { model }));
+  const { tags: suggested, ...label } = parseLabel(await runClaude(promptFor(prompt, buildDigest(turns), session.cwd, projectNames(store), hints), { model, feature: 'Session names' }));
   const previous = store[session.sessionId];
   const pinned = names.pinned(session.sessionId)?.title; // grouping only: a pinned session keeps its name
   const unchanged = previous && (previous.mtimeMs === mtimeMs || pinned); // tag-only backfill keeps the label she already saw

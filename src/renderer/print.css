@@ -182,6 +182,7 @@
 [data-reading="print"] .prose td:first-child { font-weight: 520; }
 [data-reading="print"] .prose pre { padding: 12px 16px; border: 1px solid var(--print-ink); border-radius: 0; }
 [data-reading="print"] .prose code { border-radius: 0; }
+@media print { .code-copy { display: none; } }
 [data-reading="print"] .prose p:has(> em:only-child) { font-family: var(--print-mono); font-size: 0.7em; letter-spacing: 0.04em; }
 [data-reading="print"] .prose hr { border-top-color: var(--print-ink); }
 

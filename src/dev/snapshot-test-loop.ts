@@ -188,17 +188,17 @@ export async function testLoopCheck(kit: Kit, win: BrowserWindow, feed: ReaderFe
     await capture('test-loop-running');
     const loopTesterTab: string | null = await js('PastelTerm.testing.state().loopTab');
 
-    // The reader's strip shows the same Loop line as one bar; the reply body has no raw Loop text. (The fixture tab plays the testing agent.)
+    // The reply shows its Loop line as one bar, with no raw Loop text; the strip doesn't repeat it. (The fixture tab plays the testing agent.)
     await js('PastelTerm.overlays.hideCurrent()');
     await js("PastelTerm.reader.setView('replies')");
     const strip = await waitFor(async () => js(`(() => {
-      const bars = document.querySelectorAll('#reader-head .status-strip [role="progressbar"]');
-      const bar = document.querySelector('#reader-head .status-strip .status-loop [role="progressbar"]');
+      const bars = document.querySelectorAll('#reader-head .status-strip:not([hidden]) [role="progressbar"], #latest .status-block [role="progressbar"]');
+      const bar = document.querySelector('#latest .status-block .status-loop [role="progressbar"]');
       if (!bar) return null;
       return { count: bars.length, now: bar.getAttribute('aria-valuenow'), max: bar.getAttribute('aria-valuemax'), caption: bar.querySelector('.station-caption')?.textContent,
         inBody: !!document.querySelector('#latest .status-block .status-loop'), raw: /Loop:/.test(document.getElementById('latest').textContent) };
     })()`), 6000);
-    check(strip && strip.count === 1 && strip.now === '2' && strip.max === '5' && strip.caption === 'Fixing · round 2/5 · 3 open' && strip.inBody && !strip.raw, `the session strip shows one Loop bar: ${JSON.stringify(strip)}`);
+    check(strip && strip.count === 1 && strip.now === '2' && strip.max === '5' && strip.caption === 'Fixing · round 2/5 · 3 open' && strip.inBody && !strip.raw, `the reply shows one Loop bar, the strip doesn't repeat it: ${JSON.stringify(strip)}`);
 
     // Testing stays closed: the bug fix agent's Fix line still moves its bug to verify, the testing agent is asked to
     // verify it, and the next open bug goes to the now idle bug fix agent. The queue is saved next to the agent records.

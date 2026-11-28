@@ -45,6 +45,7 @@ function env(overrides: Partial<UpdaterEnv> = {}): UpdaterEnv & { scheduled: { m
     commandRunning: async () => false,
     onReady: vi.fn(),
     every: (ms, run) => { scheduled.push({ ms, run }); },
+    autoCheck: () => true,
     scheduled,
     ...overrides,
   };
@@ -81,6 +82,19 @@ describe('startUpdater', () => {
     expect(fake.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(live.scheduled).toHaveLength(1);
     expect(live.scheduled[0].ms).toBe(CHECK_EVERY_MS);
+    live.scheduled[0].run();
+    expect(fake.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('with automatic checks off, skips the launch and timed checks but the menu check still runs', async () => {
+    let auto = false;
+    const live = env({ autoCheck: () => auto });
+    expect(await startUpdater(live)).toBeNull();
+    live.scheduled[0].run();
+    expect(fake.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    checkForUpdatesNow(live);
+    expect(fake.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    auto = true; // switched back on: the next timed check runs
     live.scheduled[0].run();
     expect(fake.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
   });

@@ -14,6 +14,7 @@ import { resizeOffscreen } from '../main/snapshot-window';
 import { skillsBundleDir } from '../main/testing-skill';
 import { hash } from '../main/petal-styles';
 import { rememberAgent } from '../main/task-suites';
+import { setLock } from '../main/test-lock';
 import * as store from '../main/testing-store';
 import { assertFixtureOutsideClaude } from './snapshot-views';
 import { closeExtraTabs, hostOf, petalDirOf, petalFileOf, repoUntouched } from './snapshot-testing';
@@ -154,7 +155,9 @@ export async function suiteDraftCheck(kit: Kit, win: BrowserWindow): Promise<voi
     await waitFor(async () => ((await js('PastelTerm.testing.state().loop')) === 'stopped' ? true : null), 15000);
 
     // 8 An edited skill is left alone; the brief carries the bundled instructions, the [fail] line format included.
-    // The repo's suite is removed first (one suite per repo), so Receipts can ask for one.
+    // The repo's suite is removed first (one suite per repo), so Receipts can ask for one. The lock, on by default, is
+    // turned off first: with it on, a removed stage is put back.
+    setLock(repo, false, claudeDir);
     fs.rmSync(suiteFile, { force: true });
     fs.appendFileSync(skillFile, '\nMy own line.\n');
     const edited = fs.readFileSync(skillFile, 'utf8');

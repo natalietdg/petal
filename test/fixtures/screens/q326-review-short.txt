@@ -1,0 +1,24 @@
+❯ Use the AskUserQuestion tool exactly once with TWO single-select questions
+  (multiSelect false). Each question about 30 words, header under 12 chars, 3
+  options each with 20-word descriptions; mark the first option label with
+  (Recommended). Ask nothing else.
+
+────────────────────────────────────────────────────────────────────────────────
+←  ☒ Length  ☒ Audit log  ✔ Submit  →
+
+Review your answers
+
+ │ ● How long should my replies be for the rest of this session? Shorter answers
+ │   lead with the verdict; longer ones add the full sections and references.
+   → Short (Recommended)
+ │ ● Should I keep an AUDIT.md ledger of actions and decisions in this folder?
+ │   Each entry records who acted, so changes can be traced later.
+   → Yes, keep it (Recommended)
+
+❯ 1. Submit answers
+  2. Cancel
+
+
+
+
+

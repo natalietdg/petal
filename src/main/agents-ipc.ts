@@ -2,7 +2,7 @@
 import path from 'node:path';
 import type { WebContents } from 'electron';
 import { handle, send } from './ipc';
-import { AgentTimeline, agentFile, isAgentId, listAgents, listChildren, mergeAgents, type AgentsList, type HeadlessChild } from './agents';
+import { AgentTimeline, agentFile, finalReport, isAgentId, listAgents, listChildren, mergeAgents, type AgentsList, type HeadlessChild } from './agents';
 import * as subsessionLinks from './subsession-links';
 import { isHeadless, transcriptPath } from './claude-session';
 import { childAgentId, childIdOf } from '../shared/subsessions';
@@ -75,14 +75,19 @@ export function registerAgentsIpc({ activeSession }: { activeSession: ActiveSess
     return { sessionId: id, sessionLabel, ...mergeAgents(subagents, children) };
   });
 
+  // The agent's log: a headless child's own transcript, an orphan run's, or a subagent file; always built here.
+  const logOf = (contentsId: number, sessionId: unknown, agentId: unknown): string | null => {
+    if (typeof sessionId !== 'string' || !isAgentId(agentId)) return null;
+    const childId = childIdOf(agentId);
+    const child = childId ? headlessChildren(sessionId).find((c) => c.agentId === agentId) : null;
+    const dir = childId ? null : agentsDir(sessionId, activeSession(contentsId)?.feed.session);
+    return child?.file ?? (childId === sessionId ? orphanFile(childId) : null) ?? (dir ? agentFile(dir, agentId) : null);
+  };
+
   handle('agents:open', async (event, { sessionId, agentId }) => {
     const contents = event.sender;
     stopTimeline(contents);
-    if (typeof sessionId !== 'string' || !isAgentId(agentId)) return { missing: true as const };
-    const childId = childIdOf(agentId);
-    const child = childId ? headlessChildren(sessionId).find((c) => c.agentId === agentId) : null;
-    const dir = childId ? null : agentsDir(sessionId, activeSession(contents.id)?.feed.session);
-    const file = child?.file ?? (childId === sessionId ? orphanFile(childId) : null) ?? (dir ? agentFile(dir, agentId) : null);
+    const file = logOf(contents.id, sessionId, agentId);
     if (!file) return { missing: true as const };
     const timeline = new AgentTimeline(file, (update) => {
       if (!contents.isDestroyed()) send(contents, 'agents:timeline', { agentId, ...update });
@@ -90,6 +95,12 @@ export function registerAgentsIpc({ activeSession }: { activeSession: ActiveSess
     timelines.set(contents.id, timeline);
     contents.once('destroyed', () => stopTimeline(contents));
     return { agentId, ...(await timeline.start()) };
+  });
+
+  handle('agents:report', (event, { sessionId, agentId }) => {
+    const file = logOf(event.sender.id, sessionId, agentId);
+    const markdown = file ? finalReport(file) : null;
+    return markdown ? { markdown } : { missing: true as const };
   });
 
   // The sessions tick's fallback, like TranscriptTail.poll: re-attaches a watcher a rename dropped.

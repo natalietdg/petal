@@ -7,7 +7,7 @@ import { parseTarget, targetValue, type PickAgent, type PickSession, type TestTa
 import type { TaskData } from '../shared/tasks';
 import type { SuiteChange } from '../shared/repo-suite';
 import type { LockView, TestingState } from '../shared/testing';
-import { restoredText, type RestoredFlag } from '../shared/test-lock';
+import { restoredText, shownKey, type RestoredFlag } from '../shared/test-lock';
 import { unconfirmedRow, type ResolveUnconfirmed } from './test-lock-confirm';
 
 // The task whose testing and bug fix agents the lanes show, grouped by PRD, newest activity first; subtasks under
@@ -158,7 +158,7 @@ export function lockBar(lock: LockView, restored: RestoredFlag[], names: { teste
   if (done.length || lock.refusals.length) {
     const list = el('ul', 'tst-lock-flags advanced-only');
     const lines = [
-      ...done.slice(-5).map((flag) => ({ at: flag.at, text: `${restoredText(flag, names)} · ${flag.path} · ${when(flag.at)}` })),
+      ...done.slice(-5).map((flag) => ({ at: flag.at, text: `${restoredText(flag, names)} · ${shownKey(flag.path)} · ${when(flag.at)}` })),
       ...lock.refusals.map((refusal) => ({ at: refusal.at, text: `${refusal.text} · ${when(refusal.at)}` })),
     ].sort((a, b) => b.at - a.at);
     for (const line of lines) {

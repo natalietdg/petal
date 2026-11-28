@@ -2,6 +2,8 @@
 import * as notesPanel from './notes-panel';
 import * as overlays from './overlays';
 import * as sessionsPanel from './sessions-panel';
+import * as markdown from './markdown';
+import { tokenText } from '../shared/token-usage';
 import { appendItems, settle } from './agents-timeline';
 import { dotStatus, duration } from './agents-menu-rows';
 import { byId, el, isIpcError } from './dom';
@@ -26,7 +28,14 @@ const close = el('button', 'notes-panel-close', 'Close');
 close.type = 'button';
 close.addEventListener('click', () => hide());
 titles.append(title, meta, sessionName);
-head.append(titles, close);
+// Read report: the agent's final message as a page, in place of its steps until Back to steps.
+const reportButton = el('button', 'agent-panel-report', 'Read report');
+reportButton.type = 'button';
+reportButton.hidden = true;
+reportButton.addEventListener('click', () => void toggleReport());
+const headActions = el('div', 'agent-panel-actions');
+headActions.append(reportButton, close);
+head.append(titles, headActions);
 const body = el('div', 'agent-panel-body');
 aside.append(grip, head, body);
 notesPanel.dragToResize(grip, aside);
@@ -42,6 +51,7 @@ let openId: string | null = null;
 let summary: AgentSummary | undefined;
 let timeline: HTMLOListElement | null = null;
 let finished = false;
+let report: HTMLElement | null = null; // shown in place of the timeline
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -49,10 +59,13 @@ function renderHead(): void {
   title.textContent = summary?.task ?? 'Agent';
   if (!summary) {
     meta.textContent = '';
+    reportButton.hidden = true;
     return;
   }
   const shown = finished ? { ...summary, status: 'finished' as const } : summary; // the live tail can know first
-  meta.textContent = `${dotStatus(shown)} · ${duration(shown, Date.now())} · ${plural(summary.toolCalls, 'tool call')}`;
+  const tokens = summary.tokens ? ` · ${tokenText(summary.tokens)} tokens` : '';
+  meta.textContent = `${dotStatus(shown)} · ${duration(shown, Date.now())} · ${plural(summary.toolCalls, 'tool call')}${tokens}`;
+  reportButton.hidden = !finished && summary.status !== 'finished';
 }
 
 const atBottom = (): boolean => body.scrollHeight - body.scrollTop - body.clientHeight < FOLLOW_SLACK_PX;
@@ -62,7 +75,7 @@ function append(items: readonly TimelineItem[]): void {
   const follow = atBottom();
   appendItems(timeline, items);
   if (finished) settle(timeline);
-  if (follow) body.scrollTop = body.scrollHeight;
+  if (follow && !report) body.scrollTop = body.scrollHeight;
 }
 
 async function refreshHead(): Promise<void> {
@@ -74,6 +87,26 @@ async function refreshHead(): Promise<void> {
   renderHead();
 }
 
+async function toggleReport(): Promise<void> {
+  if (report) {
+    report = null;
+    reportButton.textContent = 'Read report';
+    if (timeline) body.replaceChildren(timeline);
+    return;
+  }
+  const agentId = openId;
+  const own = sessionId ?? (await window.pastel.agents.list(null).then((r) => (isIpcError(r) ? null : r.sessionId)));
+  const result = own && agentId ? await window.pastel.agents.report(own, agentId) : null;
+  if (openId !== agentId) return;
+  const page = el('article', 'reader-column agent-report-page');
+  if (!result || isIpcError(result) || 'missing' in result) page.append(el('p', 'agents-empty', 'This agent hasn’t written a report yet.'));
+  else page.append(markdown.render(result.markdown)); // DOMPurify inside: the report is model output
+  report = page;
+  reportButton.textContent = 'Back to steps';
+  body.replaceChildren(page);
+  body.scrollTop = 0;
+}
+
 export async function show(forSession: string | null, agentId: string): Promise<void> {
   const current = overlays.current();
   if (current) overlays.hide(current); // the panel sits beside the replies
@@ -82,6 +115,8 @@ export async function show(forSession: string | null, agentId: string): Promise<
   openId = agentId;
   summary = undefined;
   finished = false;
+  report = null;
+  reportButton.textContent = 'Read report';
   timeline = el('ol', 'agent-timeline');
   body.replaceChildren(timeline);
   renderHead();
@@ -107,6 +142,7 @@ export function hide(): void {
   void window.pastel.agents.close();
   openId = null;
   timeline = null;
+  report = null;
   aside.hidden = true;
   body.replaceChildren();
   notesPanel.lendReaderSlot(null);

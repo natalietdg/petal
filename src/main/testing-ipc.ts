@@ -13,7 +13,7 @@ import { harnessLine } from './snapshot-shell';
 import { slashCatalog } from './slash-catalog';
 import { detectStack, proposeStages, scriptsOf, testingSkills } from './testing-detect';
 import { parseReport, parseText, keepOutput, shortenPaths, shortenText } from './testing-parse';
-import { pipelineScript, readLogTail, resolveRunner, runLine, stageFiles, trimmedNote, withReporter, type StagePlan } from './testing-runner';
+import { configReporters, pipelineScript, readLogTail, resolveRunner, runLine, stageFiles, trimmedNote, withReporter, type StagePlan } from './testing-runner';
 import { claudeRun, scanLog, type ClaudeCall, type FileTouch } from './testing-claude';
 import { projectRootOf, ranIn, repoRoot, runProject } from './testing-project';
 import * as history from './history';
@@ -22,9 +22,10 @@ import { NEW_SESSION } from '../shared/session-label';
 import { readClaudePipeline } from './testing-claude-pipeline';
 import { load as loadConfig } from './config-store';
 import { agentOf, allAgents, loopsOf } from './task-suites';
-import { anySuite, suiteFile, suiteHome, syncSuite } from './repo-suite-store';
+import { anySuite, suiteDir, suiteFile, suiteHome, syncSuite } from './repo-suite-store';
+import { petalHome } from './petal-home';
 import { setAgentTitle } from './agent-titles';
-import { lockHookPresent, lockRefusals, loadManifest, refreshLock, upgradeLock } from './test-lock';
+import { ensureDefaultLock, lockHookPresent, lockRefusals, loadManifest, refreshLock, upgradeLock } from './test-lock';
 import { agentName, agentTabTitle } from '../shared/agent-names';
 import { loopView, startTestAgents } from './test-agents';
 import type { LoopNotice } from '../shared/loop-signals';
@@ -41,7 +42,7 @@ import { envPrefix, planScenario, planTicket, scenarioOutcome, ticketScenarios, 
 import type { CriteriaItem } from '../shared/test-loop';
 import {
   normalizeCommand, runStateOf, unconfirmed, addCounts, emptyCounts,
-  type Elsewhere, type LoopView, type PipelineConfig, type PipelineRun, type RunReply, type StageConfig, type LockView, type StageResult, type SuiteSeed, type TestingState, NO_LOCK,
+  type Elsewhere, type LoopView, type PipelineConfig, type PipelineRun, type RunReply, type StageConfig, type LockView, type StageResult, type SuiteSeed, type TestingState, NO_LOCK, NO_TRUST,
 } from '../shared/testing';
 import type { OpenTab, TabSession, TabSessions } from './tab-session';
 import type { Reply } from '../shared/types';
@@ -59,6 +60,12 @@ import { registerSuiteIpc } from './testing-ipc-suite';
 import { registerLockIpc } from './testing-ipc-lock';
 import { registerLoopControlIpc, registerLoopStartIpc } from './testing-ipc-loop';
 import { registerAgentIpc } from './testing-ipc-agents';
+import { registerTrustIpc } from './testing-ipc-trust';
+import { registerExportIpc } from './testing-ipc-export';
+import { commitAt, headOf, recordTestChanges } from './testing-git';
+import { quarantinedOf, trustView } from './testing-trust-store';
+import { RESULTS_KEPT, writeRunResults } from './testing-results';
+import { judgeShrink, quarantineRun, rerunCommand, summarizeTestChanges, updatesSnapshots } from '../shared/testing-trust';
 
 const POLL_MS = 1000;
 const GIVE_UP_MS = 3 * 60 * 60 * 1000; // a run with no end marker after 3 hours counts as stopped
@@ -77,6 +84,26 @@ const notices = new Set<Notification>(); // held until clicked or closed, so the
 
 // The checkout's runs still going: one run at a time per checkout, since it runs the one repo suite.
 const runningIn = (root: string): string[] => [...watching.values()].filter((w) => w.root === root).map((w) => w.run.id);
+
+// One suite run per repo at a time, across its worktrees: a run in another worktree of the same repo, if any.
+const runningElsewhere = (root: string): Watched | null => [...watching.values()].find((w) => w.root !== root && suiteHome(w.root) === suiteHome(root)) ?? null;
+const queued = new Map<string, (() => void)[]>(); // main checkout -> runs waiting for the one going in another worktree
+
+// Starts now, or queues behind the run in another worktree and says so; the queued one starts when that run ends.
+function startOrQueue(root: string, start: () => { started: string; typed: string }): RunReply {
+  const other = runningElsewhere(root);
+  if (!other) return start();
+  const home = suiteHome(root);
+  queued.set(home, [...(queued.get(home) ?? []), () => { if (!runningIn(root).length) start(); }]);
+  return { note: `Waiting for the run in ${path.basename(other.root)}. This one starts when it ends.` };
+}
+
+function startNextQueued(root: string): void {
+  const home = suiteHome(root);
+  const next = queued.get(home)?.shift();
+  if (!queued.get(home)?.length) queued.delete(home);
+  try { if (next && !runningElsewhere(root)) next(); } catch (error) { console.warn('[petal] queued run didn’t start:', (error as Error).message); }
+}
 
 // ---- Which project: the tab's claude folder, else its shell's, walked up to the repo root.
 const shellCwd = (pid: number): Promise<string | null> => new Promise((resolve) => {
@@ -212,7 +239,7 @@ async function backfill(runs: PipelineRun[], sessions: TabSessions): Promise<Pip
 }
 
 // The Activity feed's words for a run's state.
-const RUN_WORDS: Record<PipelineRun['state'], string> = { running: 'Tests running', passed: 'Tests passed', failed: 'Tests failed', stopped: 'Test run stopped' };
+const RUN_WORDS: Record<PipelineRun['state'], string> = { running: 'Tests running', passed: 'Tests passed', failed: 'Tests failed', stopped: 'Test run stopped', inconclusive: 'Tests inconclusive' };
 
 // The activity feed's line for a run; the same id as it moves from running to its result.
 function recordRun(root: string, run: PipelineRun): void {
@@ -241,6 +268,7 @@ export interface ProjectChecks { suite: RepoSuiteView; lock: LockView }
 async function mergeClaudeRuns(root: string, sessions: TabSessions): Promise<ProjectChecks> {
   const { tasks } = loadTasks(root);
   if (!claudeFolderAllowed()) return { suite: syncSuite(root), lock: lockView(root, loadManifest(root)) };
+  if (syncSuite(root).suite) ensureDefaultLock(root, lockClaudeDir()); // on unless she chose off
   const { found, manifest } = await lockFromLogs(root, sessions, tasks);
   const suite = syncSuite(root);
   const names = store.load(root).agentNames;
@@ -259,7 +287,7 @@ async function lockFromLogs(root: string, sessions: TabSessions, tasks: readonly
   const logs = openLogs(sessions);
   const { found, touches } = await logCalls(logs);
   const closed = await closedAgentFinds(root, logs);
-  const inputs = { criteria: readCriteria(root, tasks), touches: [...touches, ...closed.touches] };
+  const inputs = { criteria: readCriteria(root, tasks), touches: [...touches, ...closed.touches], suite: { dir: suiteDir(suiteHome(root)), home: petalHome() } };
   return { found, manifest: refreshLock(root, inputs, allAgents(root), store.load(root).agentNames ?? {}) };
 }
 
@@ -314,15 +342,23 @@ export async function mergeLogRuns(root: string, logs: readonly SessionLog[]): P
 async function saveClaudeRuns(root: string, found: LogFinds['found'], tasks: Task[], suite: RepoSuiteView, sessions: TabSessions): Promise<void> {
   const calls = found.filter((c) => c.project === root).map((c) => c.call);
   const moved = root === os.homedir() ? [] : homeRuns().filter((run) => runProject(run) === root);
+  const seen = new Set(store.load(root).runs.map((r) => r.id));
+  const commits = new Map<string, Awaited<ReturnType<typeof commitAt>>>(); // read before the store, which is loaded last
+  for (const call of calls) if (!seen.has(`claude-${call.id}`)) commits.set(call.id, await commitAt(root, call.endAt || call.at));
   const data = store.load(root);
   const known = new Set(data.runs.map((r) => r.id));
   const scripts = scriptsOf(root);
   let fallback: StageConfig[] | null = null;
   const stages = (): StageConfig[] => suite.suite?.stages ?? (fallback ??= fallbackStages(root));
-  const fresh = calls.filter((call) => !known.has(`claude-${call.id}`)).map((call) => {
+  const quarantined = new Set(quarantinedOf(root));
+  const fresh: PipelineRun[] = [];
+  for (const call of calls.filter((c) => !known.has(`claude-${c.id}`)).sort((a, b) => a.at - b.at)) {
     const taskId = taskIdAt(root, call.sessionId, call.at, tasks);
-    return withTask(claudeRun(call, stages(), scripts, root), taskId);
-  });
+    const commit = commits.get(call.id);
+    const run = withTask(claudeRun(call, stages(), scripts, root), taskId);
+    const before = [...fresh, ...data.runs].filter((r) => r.startedAt < run.startedAt).sort((a, b) => b.startedAt - a.startedAt);
+    fresh.push(judgeShrink(quarantineRun(commit ? { ...run, commit } : run, quarantined), before));
+  }
   fresh.forEach((run) => known.add(run.id));
   const copied: PipelineRun[] = [];
   for (const run of moved) if (!known.has(run.id)) { known.add(run.id); copied.push(run); } // the old file has a few ids twice
@@ -330,6 +366,27 @@ async function saveClaudeRuns(root: string, found: LogFinds['found'], tasks: Tas
   const filled = await backfill(merged, sessions);
   if (fresh.length || copied.length || filled) store.save({ ...data, runs: filled ?? merged });
   for (const run of fresh) recordRun(root, run);
+  for (const run of fresh.slice(-RESULTS_KEPT)) writeRunResults(root, run, quarantinedOf(root));
+  for (const run of fresh) if (Date.now() - (run.finishedAt ?? run.startedAt) < FRESH_CALL_MS) await noteTestChanges(root, run);
+}
+
+const FRESH_CALL_MS = 2 * 60 * 1000; // a Claude run older than this found the tests changed since, so none are compared
+
+// The test files changed since the run before, kept with the run as its badge; a snapshot-updating command flags it too.
+async function noteTestChanges(root: string, run: PipelineRun): Promise<void> {
+  try {
+    const prev = store.load(root).runs.find((r) => r.id !== run.id && r.startedAt < run.startedAt && r.state !== 'running') ?? null;
+    const summary = summarizeTestChanges(await recordTestChanges(root, run.id, run.commit, prev, suiteDir(suiteHome(root))));
+    const snap = run.stages.some((s) => updatesSnapshots(s.command)) && !summary.flags.includes('updated snapshots');
+    if (!summary.files.length && !snap) return;
+    const latest = store.load(root).runs.find((r) => r.id === run.id);
+    if (!latest) return;
+    const updated = { ...latest, testChanges: { ...summary, flags: snap ? [...summary.flags, 'updated snapshots'] : summary.flags } };
+    store.putRun(root, updated);
+    for (const win of BrowserWindow.getAllWindows()) send(win.webContents, 'testing:run-update', { root, run: updated });
+  } catch (error) {
+    console.warn('[petal] changed tests not read:', (error as Error).message);
+  }
 }
 
 const withTask = (run: PipelineRun, taskId: string | null): PipelineRun => (taskId ? { ...run, taskId } : run);
@@ -476,7 +533,7 @@ async function stateFor(root: string, sessions: TabSessions, onProject: TabSessi
   const running = runningIn(root);
   return {
     allowed: true, project: { root, name: path.basename(root) }, elsewhere: null, stack, proposed: proposeStages(root, stack), seed: projectSeed(root), suite, lock, agentNames: data.agentNames ?? {}, runs: named(data.runs), running,
-    sessionTab: onProject?.tabId ?? null, changed: await recentlyChanged(root), runners: [...scenarioEnv(root).runners], ...scopeFacts(root, onProject?.feed.session?.sessionId ?? null),
+    sessionTab: onProject?.tabId ?? null, changed: await recentlyChanged(root), runners: [...scenarioEnv(root).runners], ...scopeFacts(root, onProject?.feed.session?.sessionId ?? null), trust: trustView(root),
   };
 }
 
@@ -527,12 +584,14 @@ function tick(w: Watched): void {
   if (!changed && !ended && !late) return;
   w.run = { ...w.run, stages, totals: stages.reduce((sum, s) => addCounts(sum, s.counts), emptyCounts()), state: runStateOf(stages) };
   if (ended || late) {
-    w.run.finishedAt = Date.now();
+    const before = store.load(w.root).runs.filter((r) => r.id !== w.run.id && r.startedAt < w.run.startedAt);
+    w.run = { ...judgeShrink(quarantineRun(w.run, new Set(quarantinedOf(w.root))), before), finishedAt: Date.now() };
     clearInterval(w.timer);
     watching.delete(w.run.id);
     if (w.scenarios) writeScenarioResults(w.root, w.scenarios, stages);
   }
   store.putRun(w.root, w.run);
+  if (ended || late) { const done = w.run; writeRunResults(w.root, done, quarantinedOf(w.root)); void noteTestChanges(w.root, done); startNextQueued(w.root); }
   recordRun(w.root, w.run);
   for (const win of BrowserWindow.getAllWindows()) send(win.webContents, 'testing:run-update', { root: w.root, run: w.run });
 }
@@ -557,27 +616,29 @@ function scenarioEnv(root: string): { runners: Set<string>; prefix: string; comm
 }
 
 // Writes the script, opens a new tab that runs it, and starts watching. Snapshot runs record the line instead.
-function startRun(root: string, stages: StageConfig[], keepGoing: boolean, contents: WebContents, openTab: OpenTab, trigger: PipelineRun['trigger'], taskId: string | null, scenarios?: ScenarioWatch): { started: string; typed: string } {
+// suiteStages: the suite's size when every stage runs, so a later run with fewer stages is inconclusive.
+function startRun(root: string, stages: StageConfig[], keepGoing: boolean, contents: WebContents, openTab: OpenTab, trigger: PipelineRun['trigger'], taskId: string | null, scenarios?: ScenarioWatch, suiteStages?: number): { started: string; typed: string } {
   const id = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const dir = path.join(store.runsDir(root), id);
   fs.mkdirSync(dir, { recursive: true });
   const scripts = scriptsOf(root);
   const planned = stages.map((config, i) => {
     const files = stageFiles(dir, i);
-    return { config, files, plan: withReporter(config.command, scripts, files.base, files.log) };
+    return { config, files, plan: withReporter(config.command, scripts, files.base, files.log, (runner) => configReporters(root, runner)) };
   });
   const script = path.join(dir, 'pipeline.sh');
   const done = path.join(dir, 'done');
   fs.writeFileSync(script, pipelineScript({ root, keepGoing, done, stages: planned.map(({ config, plan, files }) => ({ name: config.name, command: config.command, exec: plan.exec, log: files.log, exit: files.exit })) }));
   const typed = runLine(script);
   const run: PipelineRun = withTask({
-    id, by: 'you', trigger, startedAt: Date.now(), finishedAt: null, state: 'running', totals: emptyCounts(),
+    id, by: 'you', trigger, startedAt: Date.now(), finishedAt: null, state: 'running', totals: emptyCounts(), ...(suiteStages ? { suiteStages } : {}),
     stages: planned.map(({ config, plan }) => ({ stageId: config.id, name: config.name, command: config.command, status: 'waiting', exitCode: null, durationMs: null, counts: emptyCounts(), tests: [], output: '', runner: plan.runner })),
   }, taskId);
   store.putRun(root, run);
   recordRun(root, run);
   const w: Watched = { root, run, stages: planned, done, started: Date.now(), timer: setInterval(() => tick(w), POLL_MS), ...(scenarios ? { scenarios } : {}) };
   watching.set(id, w);
+  void headOf(root).then((commit) => { if (commit && !w.run.commit) { w.run = { ...w.run, commit }; store.putRun(root, w.run); } }); // HEAD as the run starts
   if (isSnapshotRun()) {
     testingFixture.runs.push({ runId: id, dir, typed, script, stages: planned.map(({ config, plan, files }) => ({ name: config.name, command: config.command, exec: plan.exec, report: plan.report?.file ?? null, exit: files.exit, log: files.log })) });
   }
@@ -601,9 +662,11 @@ export function registerTestingIpc({ sessions, openTab, agentOpening }: TestingD
   registerLoopStartIpc(ctx);
   registerLoopControlIpc(ctx);
   registerAgentIpc(ctx);
+  registerTrustIpc(ctx);
+  registerExportIpc(ctx);
 }
 
-const blank = (allowed: boolean, elsewhere: Elsewhere | null = null): TestingState => ({ allowed, project: null, elsewhere, stack: [], proposed: [], seed: null, suite: NO_SUITE, lock: NO_LOCK, agentNames: {}, runs: [], running: [], sessionTab: null, changed: [], runners: [], tasks: [], prds: [], sessionTaskId: null });
+const blank = (allowed: boolean, elsewhere: Elsewhere | null = null): TestingState => ({ allowed, project: null, elsewhere, stack: [], proposed: [], seed: null, suite: NO_SUITE, lock: NO_LOCK, agentNames: {}, runs: [], running: [], sessionTab: null, changed: [], runners: [], tasks: [], prds: [], sessionTaskId: null, trust: NO_TRUST });
 
 // The tab's project and its testing state: the full read, then the cheap refresh.
 function registerStateIpc({ sessions }: TestingIpcContext): void {
@@ -628,7 +691,7 @@ function registerStateIpc({ sessions }: TestingIpcContext): void {
   // The cheap refresh while the tab is open: runs only, Claude's new ones merged in.
   handle('testing:has-suite', () => anySuite());
   handle('testing:history', async (event, { tabId, root: picked }) => {
-    const none = { runs: [], running: [], sessionTab: null, criteria: null, seed: null, suite: NO_SUITE, lock: NO_LOCK, agentNames: {}, distillation: [], loops: {}, tasks: [], prds: [], sessionTaskId: null };
+    const none = { runs: [], running: [], sessionTab: null, criteria: null, seed: null, suite: NO_SUITE, lock: NO_LOCK, agentNames: {}, distillation: [], loops: {}, tasks: [], prds: [], sessionTaskId: null, trust: NO_TRUST };
     if (!claudeFolderAllowed()) return none;
     const asking = sessionFor(sessions, event.sender.id, tabId);
     const root = await rootFor(asking, picked);
@@ -639,7 +702,7 @@ function registerStateIpc({ sessions }: TestingIpcContext): void {
     const onProject = await sessionOnProject(root, sessions, asking);
     return {
       runs: named(data.runs), running: runningIn(root), sessionTab: onProject?.tabId ?? null,
-      criteria: readCriteria(root), seed: projectSeed(root), suite, lock, agentNames: data.agentNames ?? {}, distillation: readDistillation(root), loops: loopViews(root, event.sender.id), ...scopeFacts(root, onProject?.feed.session?.sessionId ?? null),
+      criteria: readCriteria(root), seed: projectSeed(root), suite, lock, agentNames: data.agentNames ?? {}, distillation: readDistillation(root), loops: loopViews(root, event.sender.id), ...scopeFacts(root, onProject?.feed.session?.sessionId ?? null), trust: trustView(root),
     };
   });
 }
@@ -668,7 +731,27 @@ function registerRunIpc({ projectTarget, openTab }: TestingIpcContext): void {
     const ask = confirmPrompt(root, stages);
     if (ask && !confirmed) return ask;
     rememberConfirmed(root, stages);
-    return startRun(root, stages, suite.keepGoing, event.sender, openTab, 'click', taskTag(taskId, target.tasks));
+    const whole = stages.length === suite.stages.length ? suite.stages.length : undefined;
+    return startOrQueue(root, () => startRun(root, stages, suite.keepGoing, event.sender, openTab, 'click', taskTag(taskId, target.tasks), undefined, whole));
+  });
+
+  // Rerun this test: the stage's own command narrowed to one test, no agent; a new command asks first like any run.
+  handle('testing:rerun-test', async (event, { tabId, root: picked, taskId = null, stageId, test, confirmed = false }): Promise<RunReply> => {
+    const target = await projectTarget(event.sender.id, tabId, picked);
+    if ('note' in target) return target;
+    const { root } = target;
+    if (runningIn(root).length) return { note: 'A run is still going in this checkout.' };
+    const stage = syncSuite(root).suite?.stages.find((s) => s.id === stageId);
+    if (!stage || !test || typeof test.name !== 'string' || typeof test.file !== 'string') return { note: 'Rerun works for a test in one of the suite’s stages.' };
+    const { runner, viaNpm } = resolveRunner(stage.command, scriptsOf(root));
+    const line = typeof test.line === 'number' ? test.line : undefined;
+    const command = rerunCommand(runner, stage.command, { name: test.name, file: test.file, line, source: typeof test.source === 'string' ? test.source : undefined }, viaNpm);
+    if (!command) return { note: `Petal can’t narrow ${runner ?? 'this runner'} to one test. Run the stage instead.` };
+    const one: StageConfig[] = [{ id: `${stage.id}~rerun`, name: `${stage.name} · one test`, command }]; // never counts as the stage's own result
+    const ask = confirmPrompt(root, one);
+    if (ask && !confirmed) return ask;
+    rememberConfirmed(root, one);
+    return startOrQueue(root, () => startRun(root, one, false, event.sender, openTab, 'click', taskTag(taskId, target.tasks)));
   });
 
   // Runs one scenario's tests, or every tested scenario of a ticket (staging ones only with staging on), one command per
@@ -688,7 +771,7 @@ function registerRunIpc({ projectTarget, openTab }: TestingIpcContext): void {
     const ask = confirmPrompt(root, plan.stages);
     if (ask && !confirmed) return ask;
     rememberConfirmed(root, plan.stages);
-    return startRun(root, plan.stages, true, event.sender, openTab, 'click', taskTag(taskId, target.tasks), { items: items.map(({ name, tests }) => ({ name, tests })), files: plan.files });
+    return startOrQueue(root, () => startRun(root, plan.stages, true, event.sender, openTab, 'click', taskTag(taskId, target.tasks), { items: items.map(({ name, tests }) => ({ name, tests })), files: plan.files }));
   });
 
   // Stop watching a run whose tab was closed or interrupted; the run keeps what finished.
@@ -745,7 +828,7 @@ export async function onTurnFinished(session: TabSession): Promise<void> {
   const suite = syncSuite(root).suite;
   const stages = suite ? autoRunStages(suite.stages) : [];
   if (!suite?.autoRun || edits <= before || !stages.length || unconfirmed(confirmedOf(root), stages).length) return;
-  if (runningIn(root).length) return;
+  if (runningIn(root).length || runningElsewhere(root)) return;
   for (const other of deps.sessions.values()) {
     const o = other.feed.session;
     if (o?.status === 'busy' && o.cwd && repoRoot(o.cwd) === root) return;

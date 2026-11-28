@@ -13,6 +13,7 @@ import * as mentions from './mentions';
 import * as mentionBar from './mention-bar';
 import type { MentionPlan } from '../shared/mentions';
 import { screenIsAsking } from '../shared/prompt-answer';
+import { SENT_EVENT } from './return-strip';
 
 const form = byId<HTMLFormElement>('composer');
 const input = byId<HTMLTextAreaElement>('composer-input');
@@ -126,6 +127,7 @@ export async function pasteToClaude(tab: tabs.Tab, text: string): Promise<boolea
 async function deliver(text: string, taken: () => void): Promise<void> {
   const tab = tabs.active();
   if (!text || !tab) return;
+  window.dispatchEvent(new Event(SENT_EVENT)); // a message answers the ReturnStrip, which then goes
   if (tab.update?.state === 'live') {
     if (claudeIsAsking(tab)) { toLine.note('Claude is asking something in the terminal. Answer it there first, then send.'); return; }
     taken();

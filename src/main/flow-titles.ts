@@ -36,7 +36,7 @@ export async function writeTitles(steps: FlowStep[]): Promise<TitlingResult> {
   if (!wanted.length) return { ok: true, count: 0 };
   const payload = wanted.map((s) => ({ i: s.index, asked: s.label, reply: s.excerpt }));
   try {
-    const answers = parseSteps(await runClaude(`${promptText()}\n\nSteps:\n${JSON.stringify(payload)}`));
+    const answers = parseSteps(await runClaude(`${promptText()}\n\nSteps:\n${JSON.stringify(payload)}`, { feature: 'Flow titles' }));
     let count = 0;
     for (const step of wanted) {
       const answer = answers.get(step.index);

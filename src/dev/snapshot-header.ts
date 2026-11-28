@@ -8,6 +8,7 @@ import { printUpdate } from './snapshot-print';
 import { READING_CHOICES } from '../main/menu';
 
 const SCROLL_PX = 1500;
+const SCROLL_MIN_PX = 900; // a full 900px window past the top
 
 // y of each header button, and whether elementFromPoint at its centre lands on it.
 const PROBE = `(() => {
@@ -103,12 +104,13 @@ export async function headerCheck(kit: Kit, win: BrowserWindow): Promise<void> {
     const top = await js(PROBE);
     await js(`document.getElementById('reader').scrollTop = ${SCROLL_PX}`);
     await wait(200);
-    const scrolled = await js(`document.getElementById('reader').scrollTop`);
+    const { scrolled, max } = await js("(() => { const r = document.getElementById('reader'); return { scrolled: r.scrollTop, max: r.scrollHeight - r.clientHeight }; })()");
+    const farEnough = scrolled >= SCROLL_PX || (scrolled >= max - 1 && max >= SCROLL_MIN_PX); // denser looks (Terminal) end sooner: the bottom counts
     const after = await js(PROBE);
     // any: the probe's shape is built in the script above.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const same = after.length === top.length && after.length >= 8 && after.every((b: any, i: number) => b.visible && b.hit && b.top === top[i].top);
-    check(scrolled >= SCROLL_PX && same, `${look}: scrolled ${scrolled}px, ${after.length} header buttons visible, same y, clickable: ${JSON.stringify(after)}`);
+    check(farEnough && same, `${look}: scrolled ${scrolled}px, ${after.length} header buttons visible, same y, clickable: ${JSON.stringify(after)}`);
     await capture(`header-scrolled-${look}-1280`);
   }
 

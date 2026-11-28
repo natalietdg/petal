@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BUBBLE_STEPS, CARD_STEPS, GUIDE_PETS, INSTALL_COMMAND, blindToClaude, bubbleCopy, bubbleStep, cardCopy, cardCounter, importSaid, isGuideStage,
-  libraryConfirm, nextCard, personality, previousCard, resumeAt, showsImport, showsStyle, stageToSave, styleCost, typeClaudeHelp, type GuideFacts, type PetWords,
+  BUBBLE_STEPS, CALM_CHOICE, CARD_STEPS, GUIDE_PETS, calmFromChoice, isCalm, INSTALL_COMMAND, blindToClaude, bubbleCopy, bubbleStep, cardCopy, cardCounter, importSaid, isGuideStage,
+  HELLO_EXAMPLE, TYPE_CLAUDE_LABELS, libraryConfirm, nextCard, personality, previousCard, resumeAt, showsImport, showsStyle, stageToSave, styleCost, typeClaudeHelp, type GuideFacts, type PetWords,
 } from '../src/shared/pet-guide';
 import { CATS } from '../src/renderer/cat-art';
 
@@ -166,7 +166,7 @@ describe('claude missing from the tab’s PATH', () => {
   it('swaps the claude chip for the install line', () => {
     expect(typeClaudeHelp(true)).toBe('type');
     expect(typeClaudeHelp(false)).toBe('install');
-    expect(bubbleCopy('type-claude', MIKI, { claudeFound: true, folder: 'allowed' }).say).toBe('Now type claude and press Enter');
+    expect(bubbleCopy('type-claude', MIKI, { claudeFound: true, folder: 'allowed' }).say).toBe('Pick a folder to work in');
     const missing = bubbleCopy('type-claude', MIKI, { claudeFound: false, folder: 'allowed' });
     expect(missing.say).toBe('Claude Code isn’t installed yet');
     expect(missing.note).toMatch(/Check again/);
@@ -178,6 +178,30 @@ describe('claude missing from the tab’s PATH', () => {
     expect(started.say).toBe('Claude is starting in the new tab');
     expect(started.note).toBe('Give it a second. If nothing starts, type claude and press Enter.');
     expect(bubbleCopy('type-claude', MIKI, { claudeFound: false, folder: 'allowed', startedItself: true }).say).toBe('Claude Code isn’t installed yet');
+  });
+});
+
+describe('the folder button before the command (non-devs-01)', () => {
+  it('asks for a folder first, and gives the command only when she chooses to type it', () => {
+    const pick = bubbleCopy('type-claude', MIKA, { claudeFound: true, folder: 'allowed' });
+    expect(pick.say).toBe('Pick a folder to work in');
+    expect(`${pick.say} ${pick.note}`).not.toMatch(/terminal|type claude/i);
+    const typing = bubbleCopy('type-claude', MIKA, { claudeFound: true, folder: 'allowed', typingSelf: true });
+    expect(typing.say).toBe('Now type claude and press Enter');
+    expect(typing.note).toMatch(/terminal below/);
+    expect(TYPE_CLAUDE_LABELS).toEqual({ pick: 'Pick a folder…', typeSelf: 'or type claude yourself' });
+  });
+
+  it('keeps the install line ahead of either, since neither works without Claude Code', () => {
+    expect(bubbleCopy('type-claude', MIKA, { claudeFound: false, folder: 'allowed', typingSelf: true }).say).toBe('Claude Code isn’t installed yet');
+  });
+});
+
+describe('the welcome example', () => {
+  it('reads as a research answer anyone could ask for, not a developer bug', () => {
+    const all = [...HELLO_EXAMPLE.raw, HELLO_EXAMPLE.head, HELLO_EXAMPLE.dek, HELLO_EXAMPLE.next].join(' ');
+    expect(all).not.toMatch(/redis|pool|connection|login|bug|deploy|api/i);
+    expect(HELLO_EXAMPLE.raw[0]).toBe(`**${HELLO_EXAMPLE.head}.**`); // the same reply, raw then as a page
   });
 });
 
@@ -247,5 +271,37 @@ describe('Help menu', () => {
     expect(items.map((item) => item.label).filter(Boolean)).toEqual(['Get started', 'Colour key', 'Keyboard Shortcuts']);
     items.find((item) => item.label === 'Get started')?.click?.();
     expect(calls).toEqual(['onOpenPetGuide']);
+  });
+});
+
+describe('calm reading choice', () => {
+  const OFF = { stillMotion: false, easyReading: false, readerFirst: false };
+  const ON = { stillMotion: true, easyReading: true, readerFirst: true };
+  const SOME = { stillMotion: true, easyReading: false, readerFirst: false };
+
+  it('ticked turns on all three calm switches', () => {
+    expect(calmFromChoice(true, OFF)).toEqual(ON);
+    expect(calmFromChoice(true, SOME)).toEqual(ON);
+  });
+
+  it('unticked puts back what setup found, so an existing pick is never lost', () => {
+    expect(calmFromChoice(false, OFF)).toEqual(OFF);
+    expect(calmFromChoice(false, SOME)).toEqual(SOME);
+  });
+
+  it('unticked from all three on turns them all off', () => {
+    expect(calmFromChoice(false, ON)).toEqual(OFF);
+  });
+
+  it('shows ticked only when all three are on', () => {
+    expect(isCalm(ON)).toBe(true);
+    expect(isCalm(SOME)).toBe(false);
+    expect(isCalm(OFF)).toBe(false);
+  });
+
+  it('copy is sentence case with no em dashes, and says where to change it', () => {
+    expect(CALM_CHOICE.label).toBe('Calm reading');
+    expect(`${CALM_CHOICE.label} ${CALM_CHOICE.hint}`).not.toMatch(/—/);
+    expect(CALM_CHOICE.hint).toMatch(/Customize › Look/);
   });
 });

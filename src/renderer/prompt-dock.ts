@@ -8,6 +8,8 @@ import {
   parseBuiltinMenu, parsePermissionPrompt, parseQuestionPicker, screenOffersEsc,
   type BuiltinMenu, type MenuOption, type MenuStep, type PermissionPrompt, type PickerStep, type QuestionPage, type QuestionPicker, type ReviewPage,
 } from '../shared/prompt-answer';
+import { permissionRisks } from '../shared/command-risk';
+import * as decisions from './decisions';
 import type { TabId } from '../shared/types';
 
 const dock = byId('prompt-dock');
@@ -37,6 +39,7 @@ const drafts = new Map<string, string>(); // unsent typed text per question, kep
 let permission: PermissionPrompt | null = null;
 let permissionKey = '';
 let permissionSent = false;
+let permissionCwd: string | null = null; // the tab's folder, for "Outside this folder"
 let menu: BuiltinMenu | null = null;
 let menuKey = '';
 let menuSent = false;
@@ -54,10 +57,23 @@ export type Asking = 'question' | 'permission' | 'menu' | 'terminal' | null;
 export const hooks = { askingChanged: (_asking: Asking): void => {} };
 let asking: Asking = null;
 
+// The steps that finish a question go to her decisions log: a lone single-select pick or typed answer, or Submit on review.
+function recordStep(page: QuestionPicker, step: PickerStep): void {
+  if (!tabId) return;
+  if (page.page === 'review' && 'pick' in step && step.pick === 1) {
+    for (const { question, answer } of page.answers) decisions.recordAnswer(tabId, question, answer);
+    return;
+  }
+  if (page.page !== 'question' || page.tabs.length || page.multiSelect) return;
+  if ('other' in step) decisions.recordAnswer(tabId, page.question, step.text);
+  else if ('pick' in step && step.pick !== page.chat) decisions.recordAnswer(tabId, page.question, page.options.find((o) => o.number === step.pick)?.label ?? '');
+}
+
 function sendStep(step: PickerStep): void {
   if (!tabId || !picker || pickerSent) return;
   pickerSent = true;
   window.pastel.answerPrompt(tabId, { kind: 'picker', step });
+  recordStep(picker, step);
   const sentKey = pickerKey;
   clearTimeout(unlockTimer);
   unlockTimer = setTimeout(() => { if (pickerKey === sentKey && pickerSent) { pickerSent = false; lockCard(); } }, UNLOCK_MS);
@@ -205,21 +221,44 @@ function renderBar(): void {
   const head = el('div', 'pb-head');
   head.append(el('span', 'qc-chip', permission.title), el('span', 'pb-question', permission.question));
   const details = permission.details.length ? [el('pre', 'pb-details', permission.details.join('\n'))] : [];
+  const risks = riskRow(permission);
   const options = el('div', 'pb-options');
   for (const option of permission.options) {
     const b = el('button', 'pb-option', `${option.number}. ${option.label}`);
     b.type = 'button';
     b.title = option.label;
     b.disabled = permissionSent;
-    b.addEventListener('click', () => {
-      if (!tabId || permissionSent) return;
-      permissionSent = true;
-      window.pastel.answerPrompt(tabId, { kind: 'permission', option: option.number });
-      renderBar();
-    });
+    b.addEventListener('click', () => answerPermission(option.number));
     options.append(b);
   }
-  bar.append(head, ...details, options);
+  bar.append(head, ...risks, ...details, options);
+}
+
+// The shown permission prompt's option, answered once: from the bar or the ReturnStrip's Yes/No.
+export function answerPermission(optionNumber: number): boolean {
+  const option = permission?.options.find((o) => o.number === optionNumber);
+  if (!tabId || !permission || !option || permissionSent) return false;
+  permissionSent = true;
+  decisions.answerPermission(tabId, permission, option);
+  renderBar();
+  return true;
+}
+
+// The ReturnStrip carries the buttons while it shows, so the bar folds to one line instead of saying it twice.
+export function setCompact(on: boolean): void { bar.classList.toggle('pb-compact', on); }
+
+// Petal's own tags above the command; nothing when none fire, since no tag doesn't mean safe.
+function riskRow(prompt: PermissionPrompt): HTMLElement[] {
+  const risks = permissionRisks(prompt.title, prompt.details, permissionCwd);
+  if (!risks.length) return [];
+  const row = el('p', 'pb-risks');
+  for (const risk of risks) {
+    const tag = el('span', `pb-risk pb-risk-${risk.kind}`, risk.label);
+    tag.title = risk.why;
+    row.append(tag);
+  }
+  row.append(el('span', 'pb-risk-note', 'Petal’s own read of the command'));
+  return [row];
 }
 
 function sendMenu(step: MenuStep): void {
@@ -322,7 +361,8 @@ function renderElsewhere(): void {
 layout.onTerminalMinimised(renderElsewhere);
 
 // Called after the active tab's terminal changes, or another tab becomes active: its visible screen, top to bottom.
-export function readScreen(screenTab: TabId, lines: readonly string[]): void {
+export function readScreen(screenTab: TabId, lines: readonly string[], cwd: string | null = null): void {
+  permissionCwd = cwd;
   if (screenTab !== tabId) {
     tabId = screenTab;
     picker = null;

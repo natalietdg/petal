@@ -52,9 +52,16 @@ import { waitingCheck } from './snapshot-waiting';
 import { openThreadsCheck } from './snapshot-open-threads';
 import { slashMenuCheck } from './snapshot-slash';
 import { libraryCheck } from './snapshot-library';
+import { researchCheck } from './snapshot-research';
+import { personasCheck } from './snapshot-personas';
+import { powerUsersCheck } from './snapshot-power-users';
+import { overloadCheck } from './snapshot-overload';
+import { placeCheck } from './snapshot-place';
 import { libraryCostCheck } from './snapshot-library-cost';
 import { lessonsCheck } from './snapshot-lessons';
 import { testingCheck } from './snapshot-testing';
+import { testingTrustCheck } from './snapshot-testing-trust';
+import { testingBridgeCheck } from './snapshot-testing-bridge';
 import { runButtonCheck } from './snapshot-run-button';
 import { agentChatCheck } from './snapshot-agent-chat';
 import { testLoopCheck } from './snapshot-test-loop';
@@ -77,6 +84,7 @@ import { formattingGuideCheck } from './snapshot-formatting-guide';
 import { favoritesCheck } from './snapshot-favorites';
 import { sessionNamesCheck } from './snapshot-session-names';
 import { sessionsBoardCheck } from './snapshot-sessions-board';
+import { boardStagesCheck } from './snapshot-board-stages';
 import { resumeNotesCheck } from './snapshot-resume-notes';
 import { mentionsCheck } from './snapshot-mentions';
 import { clashesCheck } from './snapshot-clashes';
@@ -239,10 +247,25 @@ async function captureSessionsPanel({ js, capture, log, themes, applyTheme, ownS
   panelFixture.sessions = sessions;
   await js('PastelTerm.sessionsPanel.setOpen(true)');
   await wait(1500);
-  const pill = (await js("document.getElementById('sessions-pill').innerText")).trim();
-  const busy = sessions.filter((s) => s.status === 'busy').length;
-  const want = `Sessions · ${busy ? `${busy} busy · ` : ''}${sessions.length} open`;
-  log(`${pill.startsWith(want) ? 'ok' : 'FAIL'} sessions pill counts the fixture sessions only: "${pill}", want "${want}"`);
+  // The pill counts this window's live tabs too (the stand-in claude), so they join the fixture rows, once per session id.
+  // The stand-in's busy flips on its own; read until pill and tabs agree, or report the last reading.
+  const readPill = async (): Promise<{ pill: string; want: string }> => {
+    const { pill, tabs: liveTabs } = await js(`(() => {
+      const t = PastelTerm.tabs;
+      const live = t.ids().map((id) => t.get(id)?.update).filter((u) => u?.sessionId && u.state === 'live');
+      const el = document.getElementById('sessions-pill');
+      return { pill: \`\${el.innerText.trim()} | \${el.title.split('\\n')[0]}\`, tabs: live.map((u) => ({ sessionId: u.sessionId, busy: u.busy })) };
+    })()`) as { pill: string; tabs: { sessionId: string; busy: boolean }[] };
+    const tabIds = liveTabs.map((t) => t.sessionId);
+    const rowsOnly = sessions.filter((s) => !tabIds.includes(s.sessionId)); // a tab's own row counts once, with the tab's busy
+    const busy = rowsOnly.filter((s) => s.status === 'busy').length + liveTabs.filter((t) => t.busy).length;
+    // The pill says only waiting and busy; how many run sits in its hover.
+    return { pill, want: `${busy ? `${busy} busy` : 'Sessions'} | ${rowsOnly.length + liveTabs.length} running on this Mac` };
+  };
+  let reading = await readPill();
+  await waitFor(async () => { reading = await readPill(); return reading.pill.startsWith(reading.want) || null; }, 5000);
+  const { pill, want } = reading;
+  log(`${pill.startsWith(want) ? 'ok' : 'FAIL'} sessions pill counts the fixture sessions and this window's live tabs once each: "${pill}", want "${want}"`);
   log(`Board cards for the fixture: ${await js("document.querySelectorAll('#board .board-card').length")}`);
 
   const panel = (code: string) => js(`PastelTerm.sessionsPanel.${code}`);
@@ -444,6 +467,7 @@ async function runFixture({ js, win, capture, log, pty, feed, themes, applyTheme
     ['favorites', () => favoritesCheck(kit, win)],
     ['session names', () => sessionNamesCheck(kit, { win, openTab: tabs.openTab })],
     ['sessions board', () => sessionsBoardCheck(kit, { win, openTab: tabs.openTab, sessions: tabs.sessions })],
+    ['board stages', keepingStores(['testing', 'activity'], () => boardStagesCheck(kit, { win, openTab: tabs.openTab, sessions: tabs.sessions }), kit.outDir)], // real git repos and seeded runs in the snapshot folder; config put back
     ['resume notes', () => resumeNotesCheck(kit, { win, openTab: tabs.openTab, sessions: tabs.sessions })], // fixture tabs and a scratch repo; removes the notes it wrote
     ['clashes', () => clashesCheck(kit, { win, openTab: tabs.openTab })],
     ['customize', () => views.customizeScreens(kit)],
@@ -478,9 +502,13 @@ async function runFixture({ js, win, capture, log, pty, feed, themes, applyTheme
     ['open threads', () => openThreadsCheck(kit, win)], // sends one card's question to the fixture tab
     ['slash menu', () => slashMenuCheck(kit, win)], // sends one picked command to the fixture tab
     ['library', keepingStores(['library', 'cost', 'activity'], () => libraryCheck(kit, win), kit.outDir)], // a stubbed extractor only; never a real claude
+    ['research', () => researchCheck(kit, win)], // seeded fixture personas in userData/research, removed after
+    ['personas', () => personasCheck(kit, win)], // 7 fixture personas and a stubbed re-check; removes research and restores background usage after
     ['library cost', keepingStores(['library', 'cost', 'activity'], () => libraryCostCheck(kit, win), kit.outDir)], // stubbed usage numbers only; never a real claude
     ['lessons', keepingStores(['library', 'cost', 'activity'], () => lessonsCheck(kit, win), kit.outDir)], // a stubbed extractor and a stand-in CLAUDE.md only; puts back what it changes
     ['testing', keepingStores(['testing', 'activity'], () => testingCheck(kit, win), kit.outDir)], // records the pipeline line, never runs it; appends a Claude run to the fixture
+    ['testing trust', keepingStores(['testing', 'activity'], () => testingTrustCheck(kit, win), kit.outDir)], // seeded runs and fixture reports; records the run line, never runs it
+    ['testing bridge', keepingStores(['testing', 'activity'], () => testingBridgeCheck(kit, win), kit.outDir)], // a seeded run; exports to the snapshot folder, clipboard stubbed in the page
     ['run button', keepingStores(['testing', 'activity'], () => runButtonCheck(kit, win), kit.outDir)], // real clicks; records the pipeline line, never runs it
     ['agent chat', keepingStores(['testing', 'activity'], () => agentChatCheck(kit, win), kit.outDir)], // a resumed fixture agent and her lane message; never a real claude
     ['petal skills', keepingStores(['testing', 'activity'], () => petalSkillsCheck(kit, win), kit.outDir)], // stand-in ~/.claude and project only; never runs a command
@@ -501,6 +529,8 @@ async function runFixture({ js, win, capture, log, pty, feed, themes, applyTheme
     ['mentions', keepingStores(['activity'], withStandInClaude('mentions', () => mentionsCheck(kit, { win, openTab: tabs.openTab, sessions: tabs.sessions, fixtureFile: fakeTranscript() ?? '' }), kit.outDir), kit.outDir)], // fixture tabs, pastes recorded never typed; closes its tabs
     ['gaps', () => gapsCheck(kit, { win, openTab: tabs.openTab })], // outside-Petal fixtures and the guide; puts back the guide's stage
     ['session prs', () => sessionPrsCheck(kit, fakeTranscript() ?? '')], // appends PR turns; stubbed ismainsafe and reviewer, never a real claude
+    ['overload', () => overloadCheck(kit, win, fakeTranscript() ?? '')], // start screen, pill, folded terminal; appends a Decide and its answer
+    ['keep place', keepingStores(['testing', 'activity'], () => placeCheck(kit, { win, openTab: tabs.openTab, sessions: tabs.sessions }), kit.outDir)], // two fixture tabs, a scratch repo and a seeded run; answers recorded, never typed
     ['get started', () => getStartedCheck(kit, { win, activeSession: tabs.activeSession })], // near the end: it swaps the first tab's log and puts it back
     ['organizer off', async () => organizerOffCheck(kit, 'end')], // last: the whole run has passed the first-pass delay
   ];
@@ -595,6 +625,7 @@ export async function run({ win, sessions, activeSession, openTab, themes, apply
   };
 
   log(`renderer: ${JSON.stringify(await new Promise((r) => once('renderer:ready', (_e, info) => r(info))))}`);
+  await js('PastelTerm.sessionsBoard.setFoldIdle(false)'); // steps count every card; the sessions board step turns folding on for its own check
   const first = activeSession(win.webContents.id); // the window's first tab
   if (!first) throw new Error('snapshot: the first tab never started');
   const { pty, feed } = first;
@@ -796,6 +827,25 @@ export async function run({ win, sessions, activeSession, openTab, themes, apply
   if (process.env.PASTEL_SNAPSHOT_MODE === 'library-cost') {
     const kit: Kit = { js, capture, log, wait, waitFor, verifiedCapture, themes, applyTheme, outDir: outDir() };
     await keepingStores(['library', 'cost', 'activity'], () => libraryCostCheck(kit, win), kit.outDir)().catch((error: Error) => log(`FAIL ${error.stack}`));
+    return finish();
+  }
+
+  if (process.env.PASTEL_SNAPSHOT_MODE === 'personas') {
+    const kit: Kit = { js, capture, log, wait, waitFor, verifiedCapture, themes, applyTheme, outDir: outDir() };
+    await personasCheck(kit, win).catch((error: Error) => log(`FAIL ${error.stack}`));
+    return finish();
+  }
+  if (process.env.PASTEL_SNAPSHOT_MODE === 'research') {
+    const kit: Kit = { js, capture, log, wait, waitFor, verifiedCapture, themes, applyTheme, outDir: outDir() };
+    await researchCheck(kit, win).catch((error: Error) => log(`FAIL ${error.stack}`));
+    return finish();
+  }
+
+  // Not in the full sequence: one capture per power-user feature, light and dark.
+  if (process.env.PASTEL_SNAPSHOT_MODE === 'power-users' && fakeTranscript()) {
+    const kit: Kit = { js, capture, log, wait, waitFor, verifiedCapture, themes, applyTheme, outDir: outDir() };
+    await fixtureReply({ js, log, pty });
+    await powerUsersCheck(kit, { win, openTab, activeSession }).catch((error: Error) => log(`FAIL ${error.stack}`));
     return finish();
   }
 

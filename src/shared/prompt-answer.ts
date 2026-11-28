@@ -183,6 +183,7 @@ const REVIEW_WARNING = /^⚠ You have not answered all questions$/;
 const REVIEW_ITEM = /^ ● (\S.*)$/;
 const REVIEW_ANSWER = /^ {3}→ (\S.*)$/;
 const REVIEW_MORE = /^ {3,}(\S.*)$/;
+const REVIEW_GUTTER = /^ │ /; // long questions are drawn behind a "│ " gutter, as on question pages
 
 const lastFilled = (lines: readonly string[], from = lines.length - 1): number => {
   let at = from;
@@ -280,17 +281,21 @@ function parseQuestionPage(lines: readonly string[], footerAt: number): Question
 
 function parseReviewPage(lines: readonly string[], cancelAt: number): ReviewPage | null {
   if (!/^(?:❯ | {2})2\. Cancel$/.test(lines[cancelAt] ?? '') || !/^(?:❯ | {2})1\. Submit answers$/.test(lines[cancelAt - 1] ?? '')) return null;
-  const askAt = lastFilled(lines, cancelAt - 2);
-  if (lines[askAt] !== REVIEW_QUESTION) return null;
+  // A short pane drops the "Ready to submit" line (2.1.326, 80x24): the answers then run up to Submit.
+  const above = lastFilled(lines, cancelAt - 2);
+  const askAt = lines[above] === REVIEW_QUESTION ? above : cancelAt - 1;
   const titleAt = lines.lastIndexOf(REVIEW_TITLE, askAt);
+  if (titleAt < 0) return null;
+  // Long reviews scroll the rule and tab bar off the top (2.1.326): the title then opens the screen.
   const headAt = lastFilled(lines, titleAt - 1);
-  if (titleAt < 0 || !RULE.test(lines[headAt - 1] ?? '')) return null;
-  const tabs = parseTabBar(lines[headAt] ?? '');
+  const scrolledOff = headAt < 0;
+  if (!scrolledOff && !RULE.test(lines[headAt - 1] ?? '')) return null;
+  const tabs = scrolledOff ? [] : parseTabBar(lines[headAt] ?? '');
   if (!tabs) return null;
 
   const answers: { question: string; answer: string }[] = [];
   let complete = true;
-  for (const row of lines.slice(titleAt + 1, askAt)) {
+  for (const row of lines.slice(titleAt + 1, askAt).map((line) => line.replace(REVIEW_GUTTER, ' '))) {
     if (!row.trim()) continue;
     if (REVIEW_WARNING.test(row)) { complete = false; continue; }
     const item = REVIEW_ITEM.exec(row);

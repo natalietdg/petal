@@ -3,6 +3,7 @@
 import { el } from './dom';
 import { withImages } from './prompt-images';
 import { parsePasted } from '../shared/pasted-content';
+import { stripAnsi } from '../shared/ansi';
 
 function textBlock(className: string, text: string): HTMLDivElement {
   const block = el('div', className);
@@ -16,7 +17,8 @@ function pastedBlock(text: string): HTMLDivElement {
   return block;
 }
 
-export function promptBubble(className: string, prompt: string): HTMLDivElement {
+export function promptBubble(className: string, rawPrompt: string): HTMLDivElement {
+  const prompt = stripAnsi(rawPrompt);
   const segments = parsePasted(prompt);
   if (!segments.some((s) => s.kind === 'pasted')) return textBlock(className, prompt);
   const bubble = el('div', className);

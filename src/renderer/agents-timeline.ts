@@ -2,12 +2,13 @@
 // Tool output is only ever set as text, cut short and collapsed; Claude's own text goes through the reader's markdown.
 import * as markdown from './markdown';
 import { el } from './dom';
+import { stripAnsi } from '../shared/ansi';
 import type { TimelineItem } from '../main/agent-steps';
 
 function promptRow(text: string, first: boolean): HTMLLIElement {
   const row = el('li', 'agent-line agent-prompt');
   const details = el('details');
-  details.append(el('summary', '', first ? 'Prompt' : 'Follow-up from the caller'), el('p', 'agent-prompt-text', text));
+  details.append(el('summary', '', first ? 'Prompt' : 'Follow-up from the caller'), el('p', 'agent-prompt-text', stripAnsi(text)));
   row.append(details);
   return row;
 }
@@ -30,7 +31,7 @@ function attachResult(list: HTMLElement, item: Extract<TimelineItem, { kind: 're
   }
   if (!item.preview) return;
   const details = el('details', 'agent-step-output');
-  details.append(el('summary', '', 'Output'), el('pre', '', item.preview));
+  details.append(el('summary', '', 'Output'), el('pre', '', stripAnsi(item.preview)));
   row.append(details);
 }
 

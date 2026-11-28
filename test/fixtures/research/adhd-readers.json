@@ -1,0 +1,250 @@
+{
+  "persona": "ADHD / reading-first users",
+  "slug": "adhd-readers",
+  "who": "People with ADHD or reading fatigue who use Claude Code daily and lose track of what Claude asked, what is running and what to do next when output arrives as raw terminal scrollback.",
+  "summary": "They want the answer and the one next action at the top of every reply, a single reliable place that says what is waiting on them, and a way to pick up a session cold after a switch. They value calm and low clutter, but punish anything that adds motion, setup or reading effort, and they abandon tools once the novelty fades unless every open pays off in seconds.",
+  "findings": {
+    "lookingFor": [
+      {"text": "The answer or next action in the first line, not a recap; many only read the opening or the last few lines of a reply.", "sources": [1, 2, 4, 10]},
+      {"text": "One place that says what is waiting on them, across sessions, so a silent permission prompt does not eat 40 minutes.", "sources": [8]},
+      {"text": "Externalised working memory: a written note of where a session stopped, visible without having to remember to look.", "sources": [9, 7]},
+      {"text": "A cue for elapsed time while an agent works, because waiting time is invisible and invites drifting off.", "sources": [6, 17]},
+      {"text": "Copresence: the agent as a patient pairing partner that keeps them in flow and accountable.", "sources": [18]}
+    ],
+    "frictions": [
+      {"text": "Walls of terminal text: the brain refuses, and long recaps of work they just watched feel like noise.", "sources": [5, 1]},
+      {"text": "Silent waits: an agent blocked on a permission prompt costs the whole gap until they happen to look.", "sources": [8]},
+      {"text": "Waiting 30 seconds or more for output pushes them into another task, and attention residue makes the return expensive.", "sources": [6, 7]},
+      {"text": "Important asks buried in the final lines of a long reply, phrased as prose rather than a clear question.", "sources": [19, 2]},
+      {"text": "Prompt-level fixes (output styles, CLAUDE.md rules) are soft: the model drifts back to long output.", "sources": [3]}
+    ],
+    "expectations": [
+      {"text": "Key points in the first two paragraphs; headings start with the words carrying the information.", "sources": [10]},
+      {"text": "Non-essential motion that loops more than five seconds can be paused, stopped or hidden inside the app.", "sources": [11]},
+      {"text": "Left-aligned, evenly spaced text with a sane line length; justified text creates uneven word spaces.", "sources": [15]},
+      {"text": "Few, meaningful alerts: repeated identical pings become background noise quickly.", "sources": [12]}
+    ],
+    "intuitive": [
+      {"text": "A single ranked list of what needs them, opening straight to the reply that asked, matches the 'one place to look' need.", "sources": [8, 9]},
+      {"text": "Answer-first layouts (headline plus dek, Next line) match how they scan: first lines, then skip.", "sources": [10, 2]},
+      {"text": "Status labels like Doing and Next act as an external working memory for the session.", "sources": [9]}
+    ],
+    "notIntuitive": [
+      {"text": "Features that only appear when Claude happens to emit a particular line format (strip, Decide, Open threads) look broken when absent; the user cannot tell format drift from no news.", "sources": [3]},
+      {"text": "A crowded top bar of tools (Testing, Library, Factory, PRs) competes with the one thing they came to read.", "sources": [16, 1]},
+      {"text": "Time is invisible: 'Claude is writing...' without elapsed time gives no cue for when to look back.", "sources": [17, 6]}
+    ],
+    "smart": [
+      {"text": "Moving reading load off the terminal into a calm page, rather than asking the user to read faster.", "sources": [5, 1]},
+      {"text": "Notifying once per wait instead of repeatedly respects fast habituation to repeated alerts.", "sources": [12]},
+      {"text": "Freezing ambient animation when idle and honouring reduced-motion settings.", "sources": [11]}
+    ],
+    "notSmart": [
+      {"text": "Bionic-style emphasis or speed-reading gimmicks: controlled studies found no speed or comprehension gain.", "sources": [13, 14]},
+      {"text": "Decorative looping motion near text being read; it pulls attention away from the task.", "sources": [11]},
+      {"text": "Shipping new surfaces weekly: novelty powers setup, then each open must justify itself or the app becomes background.", "sources": [16]},
+      {"text": "Justified, hyphenated body text styled for beauty over scanning.", "sources": [15]}
+    ],
+    "improvements": [
+      {"text": "Pin the one open ask from Claude above the reply box in every tab, not only on the Board.", "sources": [8, 19]},
+      {"text": "A 'while you were away' card per session after idle: last ask, what finished, what needs you.", "sources": [9, 7]},
+      {"text": "Elapsed time on the busy indicator and an opt-in finished ping that is easy to find.", "sources": [6, 17]},
+      {"text": "An in-app motion switch independent of the OS setting.", "sources": [11]},
+      {"text": "A reader-first preset that hides power tools until asked for.", "sources": [16]}
+    ]
+  },
+  "sources": [
+    {"id": 1, "title": "Hacker News: I-have-ADHD, a skill to stop coding agents from burying the answer (comment by andai)", "url": "https://hn.nuxt.dev/item/49610631", "quote": "By default they explain things assuming I have infinite processing bandwidth. I do not!"},
+    {"id": 2, "title": "Hacker News: I-have-ADHD skill thread (comment by Ey7NFZ3P0nzAe)", "url": "https://hn.nuxt.dev/item/49610631", "quote": "I find it handy because often I just have to read the last few lines."},
+    {"id": 3, "title": "Hacker News: I-have-ADHD skill thread (comment by hungryhobbit)", "url": "https://hn.nuxt.dev/item/49610631", "quote": "Output styles are just more context (like CLAUDE.md) with a _tiny_ bit more weight."},
+    {"id": 4, "title": "AI Weekly: 'i-have-adhd' Skill Trends on HN, Cuts Coding-Agent Preamble", "url": "https://aiweekly.co/alerts/i-have-adhd-skill-trends-on-hn-cuts-coding-agent-preamble", "quote": "Lead with the next action."},
+    {"id": 5, "title": "DEV Community: How to Make Claude Code Stop Writing Output Essays", "url": "https://dev.to/tessak22/how-to-make-claude-code-stop-writing-output-essays-1p2m", "quote": "I hit a wall of text in my terminal and my brain refuses."},
+    {"id": 6, "title": "Jeff Putz: Coding with AI and ADHD", "url": "https://jeffputz.com/blog/coding-with-ai-and-adhd", "quote": "which is an eternity for someone with ADHD."},
+    {"id": 7, "title": "DEV Community: Multitasking with Vibe Coding drains your attention span", "url": "https://dev.to/tigranbs/multitasking-with-vibe-coding-drains-your-attention-span-33hb", "quote": "When you switch tasks, part of your brain stays stuck with the previous task."},
+    {"id": 8, "title": "DEV Community: How to Know When a Claude Code Agent Needs Your Approval (Without Watching the Terminal)", "url": "https://dev.to/pederaa/how-to-know-when-a-claude-code-agent-needs-your-approval-without-watching-the-terminal-5ekf", "quote": "An agent that waits silently is worse than an agent that interrupts you, because the silence costs you the whole gap."},
+    {"id": 9, "title": "Zack Proser: What It Feels Like To Be a Neurodivergent Engineer", "url": "https://zackproser.com/blog/executive-function-as-a-service", "quote": "My working memory evicts information with prejudice. If it's not in front of me, it doesn't exist."},
+    {"id": 10, "title": "Nielsen Norman Group: F-Shaped Pattern For Reading Web Content", "url": "https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/", "quote": "Include the most important points in the first two paragraphs on the page."},
+    {"id": 11, "title": "web.dev Learn Accessibility: Animation and motion", "url": "https://web.dev/learn/accessibility/motion", "quote": "might be so distracted by your animated elements that they forget why they even went"},
+    {"id": 12, "title": "AFFiNE: Setting effective reminders with ADHD", "url": "https://affine.pro/blog/setting-effective-reminders-adhd", "quote": "This habituation happens faster for ADHD brains."},
+    {"id": 13, "title": "Readwise: Does Bionic Reading actually work? We timed over 2,000 readers", "url": "https://blog.readwise.io/bionic-reading-results/", "quote": "we found no evidence that Bionic Reading has any positive effect on reading speed."},
+    {"id": 14, "title": "Acta Psychologica (2024): No, Bionic Reading does not work", "url": "https://research.vu.nl/en/publications/no-bionic-reading-does-not-work/", "quote": "I conclude that Bionic Reading does not facilitate reading."},
+    {"id": 15, "title": "Disability World: Inclusive typography and readability", "url": "https://www.disabilityworld.org/articles/inclusive-typography-and-readability/", "quote": "uneven and unpredictable word-spaces."},
+    {"id": 16, "title": "DEV Community: ADHD Medication Apps: Why Most Fail ADHD Brains", "url": "https://dev.to/wellnestapp/why-most-medication-apps-fail-adhd-brains-3hea", "quote": "Once that wears off, the app needs to justify itself on every single open."},
+    {"id": 17, "title": "Inflow: 6 Best Alternatives to Tiimo for ADHD", "url": "https://www.getinflow.io/post/best-alternatives-tiimo-adhd", "quote": "ADHD brains don't have an internal clock that reliably reports what time it is."},
+    {"id": 18, "title": "Pimenova et al.: Two's a Crowd, Human and AI-Based Copresence for Developers with ADHD", "url": "https://www.emergentmind.com/papers/2609.21254", "quote": "leverage emerging human-AI copresence to maintain accountability and cognitive flow."},
+    {"id": 19, "title": "Hacker News: I-have-ADHD skill thread (comment by elboru)", "url": "https://hn.nuxt.dev/item/49610631", "quote": "What bothers me is the last few lines where it notes something \"important\" that you NEED to pay attention to."}
+  ],
+  "scenarios": [
+    {
+      "id": "adhd-readers-01",
+      "title": "Missed a permission prompt while in Slack",
+      "situation": "She asks Claude to refactor a module in one tab, switches to Slack and a second session. Twenty-five minutes later she remembers the first tab and finds it stopped two minutes in on a permission prompt. Petal was behind Slack, so the only visible signal was a number on the dock icon.",
+      "job": "When I have left a session running and moved on, I want to be pulled back the moment it is blocked on me, so I can keep it moving without polling every tab.",
+      "feature": "Board › Waiting on you (lane, Board button badge, dock badge, Mac notification)",
+      "works": "One ranked list merges asks, open Decides, subagents and factory jobs across every window, each with an 'ago' time; clicking a row opens the exact reply; a Mac notification fires once per wait while Petal is unfocused; the reply box will not send while a prompt is up.",
+      "lacks": "The notification fires once and never re-nudges, so a missed banner means silence again. Inside Petal the lane only shows when the Board is open; in other tabs the cue is a small count on the Board button. The 1.1.8 changelog promises 'a Waiting button', but in code the lane lives on the Board (waiting.ts: 'Waiting now lives on the Board').",
+      "fix": "Show the oldest waiting item as a one-line banner above the reply box in every tab, and add a single optional re-nudge after a set wait (for example 10 minutes).",
+      "severity": "high",
+      "sources": [8, 12, 9],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "Once I am in the tab, the permission card is the best thing in the app: a loud pink block, 'Claude needs your permission · answer below', real buttons, and the cat grows a '!' badge. But the only cross-tab cue is a tiny '1' on the Board pill, and the Sessions pill next to it says 'No sessions yet' while a prompt is waiting, so the two status cues contradict each other. No capture shows the Waiting lane, the dock badge or the notification, and code still has no re-nudge, so the 'I was in Slack' gap is unchanged.", "captures": ["snapshot-permission-bar-paleSky.png", "snapshot-gaps-board-outside-paleSky-1600.png", "snapshot-gaps-board-ended-paleSky-1600.png"]},
+        {"round": 2, "verdict": "resolved", "notes": "This is the fix I asked for: a 'Waiting' line sits right on top of the reply box, 'Round amounts to the nearest quarter cup? · scale recipes by servings · 40m ago · +1 more', and the pill now agrees with it ('Sessions · 2 waiting · 1 busy · 5 open', Board badge 2). ⌘J jumps to the next one and 'Remind me again' exists in Customize › Sessions. Remaining nits: the strip is beige-on-beige at body weight and squeezes between a clipped headline and the composer, so it reads as one more grey line; and the re-nudge is off by default, so the Slack case still relies on me finding that setting.", "captures": ["snapshot-pu-waiting-strip-paleSky.png", "snapshot-pu-next-waiting-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "adhd-readers-02",
+      "title": "Long reply, the answer is somewhere in it",
+      "situation": "Claude finishes a debugging pass and writes nine paragraphs: a recap of the diff she watched, three findings, and a recommendation in the last section. She reads the headline, skims two paragraphs, loses the thread and scrolls to the bottom hoping for the verdict.",
+      "job": "When a reply lands, I want the verdict and next step in the first lines, so I can act without reading the whole page.",
+      "feature": "Reading styles (Magazine headline and dek) plus the Petal · Pyramid reply style, Fold",
+      "works": "Magazine turns the first bold line into a headline and the next paragraph into a dek, so a well-formed reply is genuinely scannable; Petal · Pyramid asks Claude for the answer first with three supporting points.",
+      "lacks": "Pyramid is a prompt, and prompts drift; when Claude opens with a recap, Petal renders the recap as the headline with the same authority. There is no 'answer only' view and no signal that a reply lacks a lead.",
+      "fix": "A 'Just the answer' toggle that shows headline, dek and Next and folds the rest by default, plus a quiet 'no clear answer up top' marker when the first paragraph is a recap.",
+      "severity": "high",
+      "sources": [1, 3, 4, 5, 10],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "The headline lands: 'The Petal build is ready in dist.' is big, serif and the first thing my eye hits. Then it falls apart: DONE, 'Watch out:' and 'Decide:' are crushed into one run-on serif paragraph that slides under the composer, so the actual decision is mid-line on line two and cut off. Above the reply I wade through Replies/Confirmed, star, Notes, Add to Library, a token estimate and a NEXT strip still saying 'run claude in the pane below', which is stale filler competing with the real answer. No 'just the answer' view anywhere.", "captures": ["snapshot-conversation-top.png", "snapshot-pill-paleSky.png", "snapshot-gaps-format-notice-paleSky.png"]},
+        {"round": 2, "verdict": "partly", "notes": "DONE now sits on its own line under the headline instead of a run-on paragraph, which is a real scanning win. But 'Just the answer' on and off look identical in the captures apart from the button tint, because the composer already clips the headline mid-word in both, so I cannot see what it folds. The stale 'NEXT run claude in the pane below and watch this page update.' is still the first sentence on the page in conversation-top, and in away-card it now appears twice (sans strip plus a big serif NEXT callout), the opposite of the 'NEXT no longer shown twice' claim. The toggle is off by default and wraps onto two lines once the Agents chip is present.", "captures": ["snapshot-pu-just-answer-on-paleSky.png", "snapshot-pu-just-answer-off-paleSky.png", "snapshot-conversation-top.png", "snapshot-pu-away-card-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "adhd-readers-03",
+      "title": "Ninety seconds of waiting becomes twenty minutes",
+      "situation": "She sends a prompt and watches 'Claude is writing...'. After about 40 seconds she opens a browser tab 'just for a second' and resurfaces twenty minutes later, unsure whether the reply came, how long it took, or whether it is still going.",
+      "job": "When Claude is working, I want to see how long it has been and get one ping when it is done, so I can step away without losing the thread.",
+      "feature": "Doing / Recommend / Next strip, pet busy state, Customize › response hook 'Notify me'",
+      "works": "The strip says what Claude is doing and what comes next; the pet visibly switches to busy; an opt-in 'Notify me' sends a notification with the session title and first line of each finished reply.",
+      "lacks": "No elapsed time anywhere on the busy state. The strip is parsed from Claude's own lines and stays hidden when it does not write them. The finished-reply notification is buried in the response-hook page next to a shell command field, which reads as a developer feature, not a focus aid.",
+      "fix": "Add 'working 3m' to the busy chip and surface 'Notify me when a reply finishes' as a plain toggle in Customize › Sessions.",
+      "severity": "medium",
+      "sources": [6, 7, 17],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "The busy state is a Stop button, a dot on the terminal tab and a cat with its eyes shut; the only words are an italic grey 'Claude is writing…' with no clock (reader.ts builds it as fixed text). Worse, the top-right pill reads 'No sessions yet' while Claude is visibly busy, so the one status chip I would glance at lies. When I come back after twenty minutes nothing tells me how long it ran or when it finished.", "captures": ["snapshot-busy-paleSky.png", "snapshot-reply-echo-pending.png", "snapshot-gaps-follow-book-1280.png"]},
+        {"round": 2, "verdict": "partly", "notes": "In code the reader's busy line now reads 'Claude is writing… 3m' (shared/busy-line.ts, minutes only, after the first minute), and 'Notify me when a reply finishes' is a plain toggle in Customize › Sessions, which is where I would look. But no capture shows the clock: in busy-paleSky the only busy cue in view is the Stop button, and the pill there says 'Sessions · 1 open' with no 'busy', so the glanceable chip still under-reports. The History reply view still prints the fixed 'Claude is writing…' with no time (history-reply-view.ts:65), and nothing tells me when a finished reply finished beyond the reply timestamp.", "captures": ["snapshot-busy-paleSky.png", "snapshot-conversation-top.png"]}
+      ]
+    },
+    {
+      "id": "adhd-readers-04",
+      "title": "Back from lunch with four sessions open",
+      "situation": "After an hour away she returns to four Petal tabs. Two are idle, one finished, one has a question. She cannot remember what she asked any of them and starts re-reading scrollback from the top of each.",
+      "job": "When I come back to several sessions after a break, I want a short 'where it stopped' for each, so I can restart the right one first.",
+      "feature": "Board session cards (Doing / Next), Confirmed tab, resume notes in ~/.petal/resume",
+      "works": "Board cards show status, last line, Doing and Next per session; the Confirmed tab lists what the session verified, decided and finished; on relaunch Petal offers each session's 'Where it stopped' once.",
+      "lacks": "Resume notes are written only when Petal quits and are offered once; a lunch break with Petal open gets nothing. Board cards do not show her own last request, which is the thing she has forgotten.",
+      "fix": "After a long idle or unfocus, show a 'While you were away' card per session: your last ask, what finished, what needs you, reusing the resume-note text.",
+      "severity": "high",
+      "sources": [9, 7, 18],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "The Board cards are close to what I want: 'Working · plan the raised beds', the last line, Doing and Next, and 'Idle · 25m ago' is exactly the time cue my brain lacks. But the counters above say In progress 0, Blocked 0, Done 0, Untidied 3 while the pill says 1 busy, so the summary row contradicts the cards. The card title is my first ask, not my latest one, there is no 'while you were away' moment, and the cards sit in a narrow column at 1600 px with a terminal colour test eating the bottom third.", "captures": ["snapshot-gaps-board-outside-paleSky-800.png", "snapshot-gaps-board-outside-paleSky-1600.png", "snapshot-gaps-board-ended-paleSky-1600.png"]},
+        {"round": 2, "verdict": "resolved", "notes": "The 'While you were away · 25 min' card is the best new thing for me: per session, a NEEDS YOU or FINISHED tag, 'You asked', 'Needs you Gravel or bark for the paths?', Doing and Next, sorted with the blocked one first. The launch card 'Pick up where you left off' with repo, branch, time and Continue covers the relaunch case. Friction: 'You asked and the paths?' is a fragment of my last message that reads as garbled, and the card floats over the header and hides Notes and Add to Library until dismissed.", "captures": ["snapshot-pu-away-card-paleSky.png", "snapshot-pu-pick-up-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "adhd-readers-05",
+      "title": "The campfire flickers while she reads",
+      "situation": "She picks the winter cabin scene during setup because it is cosy. Later, reading a long streaming reply, her eye keeps going to the fire and the pet's tail at the edge of the window while Claude is busy.",
+      "job": "When I am reading a reply, I want nothing moving on screen, so I can stay on the text and still keep the pet I like.",
+      "feature": "Pets and scenes, Focus (⌘⇧F)",
+      "works": "Scenes default to none; motion freezes after 30 s idle or 60 s unfocused; the cat and scenes honour macOS Reduce Motion; Focus hides the pet and chrome entirely.",
+      "lacks": "There is no in-app motion switch, only the OS-wide setting. The motion clock runs whenever Claude is working and wakes on any pointer move, which is exactly when she is reading a streaming reply.",
+      "fix": "Add 'Still pet and scene' in Customize › Look, and hold scenes still while the reader is scrolling or Claude is streaming.",
+      "severity": "medium",
+      "sources": [11, 16],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "Stills cannot show motion: the busy and 'later' winter frames are identical, so I judged from code. motion-clock-gate.ts returns true whenever Claude is working, and the winter fire ticks every 180 ms, so the brightest, most saturated thing on screen animates exactly while I read a streaming reply. The only off switch is macOS Reduce Motion or Focus mode; I found no in-app 'keep the pet still' control.", "captures": ["snapshot-scene-busy-winter.png", "snapshot-scene-busy-winter-later.png"]},
+        {"round": 2, "verdict": "partly", "notes": "'Still pet and scene' now exists under Customize › Look › Calm reading with a clear one-line hint, so I have an in-app off switch. The default improved too: motion-clock-gate.ts stops the clock for 1 s after any scroll, even while Claude works. But it still returns true whenever Claude is working and I am not scrolling, which is exactly how I read a streaming reply: eyes on text, hands still, fire flickering. The toggle is off by default and sits below thirteen scene buttons, so the person who needs it has to scroll past the thing distracting her to find it.", "captures": ["snapshot-pu-customize-calm-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "adhd-readers-06",
+      "title": "Picks the new Book look, reading gets harder",
+      "situation": "The 1.1.9 update note mentions the Book look; she tries it because it looks beautiful. Paragraphs run together with no gap, words are spaced unevenly and hyphenated, and she loses her place on the line return.",
+      "job": "When I choose a reading look, I want every look to keep text easy to track, so I do not trade readability for style.",
+      "feature": "Magazine · Book (⌥⌘5)",
+      "works": "Measure is capped around 760 px, the headline gets its own page, and Doing / Next sit in a calm side column.",
+      "lacks": "Body text is justified with auto hyphenation, no space between paragraphs and a first-line indent (book.css), which removes the visual chunking this persona relies on.",
+      "fix": "Keep Book's layout but set body text left-aligned with a paragraph gap, or add one 'Easy reading' override that applies left alignment and spacing to every look.",
+      "severity": "medium",
+      "sources": [15, 10],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "No capture shows Book body paragraphs, only headlines, so I checked code: book.css:78 still sets paragraphs to margin 0, text-align justify, hyphens auto, and :79 adds a 3em indent, exactly the wall-of-text pattern I lose my place in. What the captures do show is good: the Doing/Next side column in follow-book-1280 is calm and readable. But at 800 px Book prints Doing and Recommend twice, once in the strip and again in the body, which is pure repetition.", "captures": ["snapshot-gaps-follow-book-1280.png", "snapshot-agents-chip-book-800.png"]},
+        {"round": 2, "verdict": "partly", "notes": "'Easy reading' (left aligned, no hyphenation, paragraph gaps, 'Book included') is exactly the override I asked for, and the hint says so in plain words. But it is off by default, and the default Book capture still shows the problem: the first body paragraph is fully justified with visible gaps ('Before this change every update rebuilt the page and scrolled to the kicker') and runs straight under the composer. Someone who picks Book from the update note gets the hard version and has to know Calm reading exists to fix it.", "captures": ["snapshot-pu-customize-calm-paleSky.png", "snapshot-book-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "adhd-readers-07",
+      "title": "Too many buttons to find the reply",
+      "situation": "On opening Petal she sees Customize, Testing, History, Board, Add Session and the Sessions pill, then Replies, Confirmed, a star, Notes, Add to Library and a token estimate above the reply, plus terminal tabs below. She came to read one answer.",
+      "job": "When I open Petal to read Claude, I want only the reply and what needs me, so I can start without deciding what to ignore.",
+      "feature": "Focus (⌘⇧F), minimise top bar (⌘⇧H), fold the status strip, Advanced gating",
+      "works": "Focus shows only the reply full window; the top bar and terminal can shrink to strips; some power lines (Station, Task) are hidden unless Advanced is on.",
+      "lacks": "The default is the full toolset, and Focus is a shortcut she must remember. Weekly additions (Testing, PRs, Code review, Factory, Library) all claim top-level space, which works against the 'justify itself on every open' test.",
+      "fix": "A 'Reader-first' preset in setup that hides Testing, Library and Factory buttons until switched on, and remembers Focus as the default view.",
+      "severity": "medium",
+      "sources": [16, 1],
+      "test": [
+        {"round": 1, "verdict": "not-resolved", "notes": "Every capture opens with six or seven top-bar pills, then a second row of five controls plus a token estimate, before a single word of the reply. The terminal pane takes roughly the bottom 40% of the window by default and here shows an ANSI colour test, which is noise I have to learn to ignore. Even step 1 of 6 in setup shows Testing in the top bar; there is no reader-first preset and nothing in the captures hints that Focus exists.", "captures": ["snapshot-permission-bar-paleSky.png", "snapshot-gaps-welcome-paleSky-1280.png", "snapshot-gaps-format-notice-paleSky.png"]},
+        {"round": 2, "verdict": "partly", "notes": "'Reader-first' exists and does the right thing on paper: hides Testing, Library and Research and opens every window on only the reply. The top bar lost Testing when there is no suite, so it is five pills now. But the toggle is off by default, lives in Customize › Look rather than setup, and the second row grew: Replies/Confirmed, Just the answer, an 'Agents · 1 running' chip, star, Notes, Add to Library and a token line, with Just the answer wrapping to two lines. The terminal still takes the bottom 40% of every default capture.", "captures": ["snapshot-pu-customize-calm-paleSky.png", "snapshot-pu-waiting-strip-paleSky.png", "snapshot-pu-next-waiting-paleSky.png"]}
+      ]
+    },
+    {
+      "id": "adhd-readers-08",
+      "title": "Claude's question buried in the last paragraph",
+      "situation": "A reply ends: 'One thing to check before I continue: do you want the old endpoint kept for a release?' in plain prose under a long summary. She skims, misses it, and types 'carry on'; Claude proceeds on a guess.",
+      "job": "When Claude needs a decision from me, I want the question pulled out where I cannot miss it, so I answer it before anything else.",
+      "feature": "Open threads cards, Decide items in Waiting on you, Claude Code menus as cards",
+      "works": "Pickers and permission prompts show as buttons; replies with an Open threads section become clickable question cards; a Decide line becomes a Waiting on you item.",
+      "lacks": "Decide and Open threads are parsed from specific reply formats (shared/waiting.ts reads the Decide line). A question written as ordinary prose is not detected, so it gets no card, no badge and no notification.",
+      "fix": "Detect a trailing direct question in any reply and pin it as a 'Claude asked' card above the reply box until she answers.",
+      "severity": "high",
+      "sources": [19, 2, 4],
+      "test": [
+        {"round": 1, "verdict": "partly", "notes": "When Claude uses a real picker, Petal nails it: 'Claude is asking you something · answer below', a pink card, the recommended option outlined, and a '!' on the cat. The prose case is the failure I feared, and it shows up in the captures: 'Decide: swap it into /Applications now, or after your…' sits as bold text mid-paragraph, cut off by the composer, and the Board pill shows no badge for it. If I type 'carry on' there, nothing stopped me.", "captures": ["snapshot-question-card-paleSky.png", "snapshot-conversation-top.png", "snapshot-pill-paleSky.png"]},
+        {"round": 2, "verdict": "partly", "notes": "In code a reply that ends on a question to me ('do you want the old endpoint kept?', even after a colon) now becomes a 'Claude asked' line in the strip above the reply box, including in the tab I am reading (shared/waiting.ts stripPick puts askedHere first), and in the Board lane. That is the placement I asked for. But no capture shows a 'Claude asked' strip, it uses the same quiet beige styling as Waiting, and by design it gets no badge, pill count or notification (needs-you.ts:111), so the example from my scenario still does not stop me sending 'carry on'. Detection is deliberately narrow (last sentence of the last paragraph only), so a question one sentence earlier is still missed.", "captures": ["snapshot-pu-waiting-strip-paleSky.png", "snapshot-question-card-paleSky.png"]}
+      ]
+    }
+  ],
+  "round1": {
+    "overall": "Petal is at its best when Claude hands it structure: permission prompts and pickers become loud, unmissable cards, and a clean headline lands instantly. Everything that depends on Claude's prose or on my memory is weak: the decision that matters gets mashed into a run-on paragraph, time while Claude works is invisible, and status cues contradict each other ('No sessions yet' beside a busy session, Board counters at 0 beside '1 busy'). The default screen asks me to ignore a dozen controls and a terminal pane before I reach the answer. It is calmer than raw scrollback, but it does not yet earn every open.",
+    "intuitive": [
+      "Permission and question cards: pink block, 'answer below' header and real buttons; I cannot miss them once I am in the tab.",
+      "Big serif headline on a well-formed reply is where my eye lands first.",
+      "Board cards with 'Idle · 25m ago' and Doing/Next per session act as external memory.",
+      "Book's Doing/Next side column is calm and easy to glance at."
+    ],
+    "notIntuitive": [
+      "Sessions pill says 'No sessions yet' while Claude is busy or waiting on a permission prompt.",
+      "DONE, Watch out and Decide collapse into one run-on paragraph, burying the decision mid-line.",
+      "'Claude is writing…' has no elapsed time, so stepping away means losing the thread.",
+      "Board summary counters (In progress 0, Done 0) contradict the cards and the '1 busy' pill.",
+      "Stale NEXT filler ('run claude in the pane below') sits above the real reply."
+    ],
+    "topAsk": "Pin whatever Claude needs from me (permission, picker, Decide, or a trailing prose question) as one line above the reply box in every tab, and make the Sessions pill tell the truth about busy and waiting."
+  },
+  "round2": {
+    "overall": "The two things that cost me the most time are now handled: a Waiting line above the reply box in every tab with a truthful '2 waiting · 1 busy' pill, and a 'While you were away' card that tells me what I asked and what needs me. Almost everything else arrived as an opt-in switch (Still pet and scene, Easy reading, Reader-first, Just the answer, Remind me again), which helps the user who goes looking and does nothing for the one who does not, and finding them means scrolling past thirteen scene buttons. The page itself is no calmer by default: the stale 'run claude in the pane below' NEXT still opens the page (twice in one capture), the composer clips the headline, and the header row gained an Agents chip and a two-line button. Petal now earns the return after a break; it does not yet earn the first five seconds of every open.",
+    "better": [
+      "Waiting strip above the reply box in every tab, with session name, age and '+1 more' (snapshot-pu-waiting-strip-paleSky.png).",
+      "Sessions pill now matches the Board: 'Sessions · 2 waiting · 1 busy · 5 open' beside a Board badge of 2.",
+      "'While you were away · 25 min' card with NEEDS YOU / FINISHED tags, my last ask, Doing and Next (snapshot-pu-away-card-paleSky.png).",
+      "DONE renders as its own labelled line under the headline instead of a run-on paragraph (snapshot-conversation-top.png).",
+      "Calm reading section with three plain-language toggles, each with a one-line hint (snapshot-pu-customize-calm-paleSky.png)."
+    ],
+    "stillMissing": [
+      "Stale 'NEXT run claude in the pane below and watch this page update.' still the first sentence on the page in most captures.",
+      "No capture shows the elapsed 'Claude is writing… 3m' line, 'Just the answer' folding anything, or a 'Claude asked' strip.",
+      "'Claude asked' gets no badge, pill count or notification, so a prose question still does not stop 'carry on'.",
+      "Scenes still animate while Claude streams and I am reading without scrolling.",
+      "Easy reading, Still pet, Reader-first and Just the answer are all off by default; Book still ships justified text.",
+      "Busy capture shows 'Sessions · 1 open' with a Stop button visible, so the pill can still under-report busy."
+    ],
+    "newFriction": [
+      "NEXT now appears twice in snapshot-pu-away-card-paleSky.png: the sans strip and a large serif NEXT callout with the same stale text.",
+      "The header's second row grew (Agents chip, Just the answer) and 'Just the answer' wraps onto two lines.",
+      "The away card overlays the header and hides Notes and Add to Library until dismissed; 'You asked and the paths?' reads as a garbled fragment.",
+      "The Waiting strip slots between a clipped headline and the composer at body weight in beige, so it blends in instead of standing out.",
+      "Calm reading sits below thirteen scene buttons in Customize › Look, so the motion off switch is found by scrolling past motion."
+    ],
+    "topAsk": "Make the calm path the default path: kill the stale NEXT filler, offer Reader-first (with Easy reading and Still pet) as one choice in setup, and give 'Claude asked' the same pill count as Waiting so a prose question actually stops me."
+  }
+}

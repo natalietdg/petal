@@ -48,7 +48,7 @@ async function askReviewer(prs: readonly SessionPr[], services: readonly PrServi
   }
   const folders = [...new Set(services.map((s) => s.localPath).filter(isFolder))];
   const [cwd = os.tmpdir(), ...addDirs] = folders;
-  return runHeadless({ prompt, cwd, addDirs, model: 'sonnet', tools: ['Read', 'Grep', 'Glob', 'Bash'], allowed: REVIEWER_TOOLS, timeoutMs: TIMEOUT_MS, label: 'The reviewer' });
+  return runHeadless({ prompt, cwd, addDirs, model: 'sonnet', tools: ['Read', 'Grep', 'Glob', 'Bash'], allowed: REVIEWER_TOOLS, timeoutMs: TIMEOUT_MS, label: 'The reviewer', feature: 'Deploy order' });
 }
 
 const running = new Map<string, Promise<DeployOrder>>(); // one proposal per session at a time

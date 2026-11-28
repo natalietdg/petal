@@ -1,6 +1,7 @@
 // Data shapes that cross the IPC boundary between main and the renderer.
 import type { Conclusion } from './conclusion';
 import type { SessionSpend } from './session-spend';
+import type { UsageLimit } from './usage';
 
 export interface LabelColors {
   pill: string;
@@ -66,6 +67,7 @@ export interface ReaderUpdate {
   conclusion: Conclusion | null; // Claude's answer to her latest "conclude"
   notice?: ReaderNotice | null; // only for a claude with no session file (Claude Code before 2.1.75)
   spend?: SessionSpend | null; // counted by Petal from the transcript; null before the log exists
+  limit?: UsageLimit | null; // Claude Code's usage-limit stop, while it is the newest reply and its reset is ahead
 }
 
 // A log this tab's claude could be writing, when two claudes share a folder.

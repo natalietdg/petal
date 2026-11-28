@@ -78,6 +78,8 @@
 /* Start as: plain Claude or one of her agents, session mode only. */
 .repos-start-as { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .repos-start-as[hidden] { display: none; }
+.repos-ask-before { flex-wrap: wrap; }
+.repos-ask-hint { flex-basis: 100%; font-size: 12px; }
 /* New worktree: a tick, then its optional name; the same muted 13px row as Start as. */
 .repos-worktree { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .repos-worktree[hidden], .repos-worktree-name[hidden] { display: none; }

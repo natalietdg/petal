@@ -126,14 +126,15 @@ export const EXAMPLE_ASK = 'what’s in this folder?';
 // The welcome card's picture: one reply as the terminal prints it, then as a page.
 export const HELLO_EXAMPLE = {
   label: 'A Claude reply as the terminal prints it, and the same reply as a page in Petal',
-  raw: ['**Redis reconnects on every login.**', '## 1. Where the time goes', '- the pool closes after each request'],
-  head: 'Redis reconnects on every login',
-  dek: 'The pool closes after each request, so every login waits for a new connection.',
-  next: 'Next: keep one pool open',
+  raw: ['**Three themes in the interview notes.**', '## 1. Setup takes too long', '- 7 of 12 people stalled at sign-in'],
+  head: 'Three themes in the interview notes',
+  dek: 'Setup is the big one: 7 of 12 people stalled at sign-in before their first task.',
+  next: 'Next: draft the fix list',
 } as const;
 
 // The What's next card: the Get started checklist, said by the pet.
-export const WHATS_NEXT_LINE = 'Four steps from installing Claude Code to your first reply. I tick each one off when I see it happen.';
+// No count here: the checklist and the walk-through count different steps, so a number would disagree with one of them.
+export const WHATS_NEXT_LINE = 'From installing Claude Code to your first reply, one step at a time. I tick each one off when I see it happen.';
 
 export interface CardCopy {
   title: string;
@@ -174,7 +175,21 @@ export const STYLE_SCOPE = 'The style changes how Claude writes everywhere Claud
 export const styleUsedLine = (name: string): string => `Claude now writes in ${name.replace(/^Petal · /, '')} everywhere Claude Code runs. Undo puts back the style you had before.`;
 export const STYLE_UNDONE = 'Put back the style you had before.';
 
+// type-claude: the folder button, and the link that shows the command instead (for terminal users).
+export const TYPE_CLAUDE_LABELS = { pick: 'Pick a folder…', typeSelf: 'or type claude yourself' } as const;
+
 export const IMPORT_LABELS = { show: 'Show them in History', later: 'Not now', library: 'Also build my Library from them' } as const;
+
+// The scene card's Calm reading choice: Customize › Look's three calm switches, all at once.
+export interface CalmSwitches { stillMotion: boolean; easyReading: boolean; readerFirst: boolean }
+export const CALM_CHOICE = {
+  label: 'Calm reading',
+  hint: 'Easy reading, a still pet and scene, and a quieter dock that opens on just the reply. Change each one in Customize › Look.',
+} as const;
+const allCalm = (on: boolean): CalmSwitches => ({ stillMotion: on, easyReading: on, readerFirst: on });
+export const isCalm = (calm: CalmSwitches): boolean => calm.stillMotion && calm.easyReading && calm.readerFirst;
+// Ticked: all three on. Unticked: the switches as setup found them, or all off when they were already all on.
+export const calmFromChoice = (on: boolean, before: CalmSwitches): CalmSwitches => (on ? allCalm(true) : isCalm(before) ? allCalm(false) : { ...before });
 
 export interface BubbleCopy {
   say: string; // what the pet says, first person
@@ -183,7 +198,8 @@ export interface BubbleCopy {
 
 // startedItself: Add Session typed `claude` for her (it was installed when the tab opened).
 // pickingFolder: the "Start a session in…" palette is open, so the pet talks about the folder.
-export function bubbleCopy(step: BubbleStep, pet: PetWords, { claudeFound, folder, startedItself = false, pickingFolder = false }: { claudeFound: boolean; folder: FolderChoice; startedItself?: boolean; pickingFolder?: boolean }): BubbleCopy {
+// typingSelf: she chose "or type claude yourself" over the folder button.
+export function bubbleCopy(step: BubbleStep, pet: PetWords, { claudeFound, folder, startedItself = false, pickingFolder = false, typingSelf = false }: { claudeFound: boolean; folder: FolderChoice; startedItself?: boolean; pickingFolder?: boolean; typingSelf?: boolean }): BubbleCopy {
   const blind = blindToClaude(step, folder) ? `${pet.name} can’t see Claude’s replies while your Claude folder is off.` : null;
   switch (step) {
     case 'add-session': return pickingFolder
@@ -193,7 +209,9 @@ export function bubbleCopy(step: BubbleStep, pet: PetWords, { claudeFound, folde
       if (typeClaudeHelp(claudeFound) === 'install') return { say: 'Claude Code isn’t installed yet', note: 'Paste this in the terminal below and press Enter, then click Check again.' };
       return startedItself
         ? { say: 'Claude is starting in the new tab', note: 'Give it a second. If nothing starts, type claude and press Enter.' }
-        : { say: 'Now type claude and press Enter', note: 'In the terminal below.' };
+        : typingSelf
+          ? { say: 'Now type claude and press Enter', note: 'In the terminal below. Claude works in the folder the terminal is in.' }
+          : { say: 'Pick a folder to work in', note: 'Claude reads and works on the files there, in a new tab. Not sure? Your home folder is fine.' };
     case 'claude-setup': return { say: 'Pick a style and sign in, I’ll wait', note: blind ?? `${pet.name} is waiting for you.` };
     case 'ask': return { say: `Ask Claude anything, like ‘${EXAMPLE_ASK}’`, note: blind ?? 'It’s in the reply box, ready to send.' };
     case 'celebrate': return { say: 'That’s it! Replies show up here.', note: `${pet.name} is so proud of you.` };

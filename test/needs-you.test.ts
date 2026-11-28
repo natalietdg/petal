@@ -1,6 +1,6 @@
 // The one shared "waiting on you": ranking, lane order, badge count, cross-window merge and notify-once-per-wait.
 import { describe, expect, it } from 'vitest';
-import { badgeCount, needsYou, NotifyGate, noticeTitle, waitingLane, type SessionSignals } from '../src/shared/needs-you';
+import { badgeCount, needsYou, nextNeed, NotifyGate, noticeTitle, waitingLane, type Need, type SessionSignals } from '../src/shared/needs-you';
 import { laneFrom, type HubState } from '../src/main/needs-you-hub';
 import type { ChildRow } from '../src/shared/subsessions';
 
@@ -100,3 +100,28 @@ describe('notify once per wait', () => {
     expect(gate.next(lane(2), false)).toHaveLength(1); // a new prompt on the same session
   });
 });
+
+describe('Go to Next Waiting', () => {
+  const need = (sessionId: string, extra: Partial<Need> = {}): Need => ({
+    sessionId, tabId: `tab-${sessionId}`, windowId: 1, title: sessionId, kind: 'permission', rank: 0, reason: 'Asking permission', since: 1, here: true, ...extra,
+  });
+  const lane = [need('a'), need('b'), need('c')];
+
+  it('starts at the top of the lane, then walks it and wraps', () => {
+    expect(nextNeed(lane, null, null)?.sessionId).toBe('a');
+    expect(nextNeed(lane, 'a', null)?.sessionId).toBe('b');
+    expect(nextNeed(lane, 'c', null)?.sessionId).toBe('a');
+  });
+
+  it('skips the tab she is on while others wait, and restarts when the last one is answered', () => {
+    expect(nextNeed(lane, null, 'tab-a')?.sessionId).toBe('b');
+    expect(nextNeed(lane, 'gone', 'tab-b')?.sessionId).toBe('a');
+    expect(nextNeed([need('a')], null, 'tab-a')?.sessionId).toBe('a'); // the only one: still opens its reply
+    expect(nextNeed([need('a', { childSessionId: 'k' })], null, 'tab-a')?.sessionId).toBe('a');
+  });
+
+  it('does nothing when nothing waits', () => {
+    expect(nextNeed([], 'a', null)).toBeNull();
+  });
+});
+

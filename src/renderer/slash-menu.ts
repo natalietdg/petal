@@ -1,8 +1,8 @@
 // The "/" menu for a reply box: skills, commands, agents and Claude Code's own commands, filtered as she types.
-// One popup serves every box (the reader's and History's); it only fills the box, Send still sends.
+// One popup serves every box (the reader's and History's); it fills the box, and Enter on a command typed in full sends it.
 // A box given `mentions` also opens it on "@": other sessions here, then agents.
 import { el, isIpcError } from './dom';
-import { BUILTINS, MENTION_GROUPS, SLASH_GROUPS, applySlash, exactMatchIndex, filterSlash, slashQuery, type SlashItem, type SlashList } from '../shared/slash';
+import { BUILTINS, MENTION_GROUPS, SLASH_GROUPS, applySlash, exactMatchIndex, filterSlash, slashQuery, typedInFull, type SlashItem, type SlashList } from '../shared/slash';
 import { applyMention, mentionQuery } from '../shared/mentions';
 import * as advanced from './advanced';
 
@@ -213,6 +213,7 @@ export function attach(input: HTMLTextAreaElement, button: HTMLButtonElement, cw
     else if (event.key === 'Escape') { take(); close(); }
     else if ((event.key === 'Enter' && !event.shiftKey) || (event.key === 'Tab' && !event.shiftKey)) {
       if (!shown.length) { close(); return; } // nothing to pick: Enter sends what she typed
+      if (event.key === 'Enter' && !mention && typedInFull(shown[active], query)) { close(); return; } // "/compact" typed in full: Enter sends it
       take();
       choose(shown[active]);
     }

@@ -43,7 +43,7 @@ const CARDS = `[...document.querySelectorAll('#board .board-card')].map((c) => (
   placeGap: (() => { const [a, b] = c.querySelectorAll('.board-place > span'); return a && b ? Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right) : null; })(),
   headline: c.querySelector('.board-headline')?.textContent ?? null,
   doing: c.querySelector('.board-doing .board-text')?.textContent ?? null, recommend: c.querySelector('.board-recommend .board-text')?.textContent ?? null,
-  next: c.querySelector('.board-next .board-text')?.textContent ?? null, conclusion: c.querySelector('.board-conclusion .board-text')?.textContent ?? null,
+  next: c.querySelector('.board-move-next .board-text')?.textContent ?? null, move: c.querySelector('.board-move .board-text')?.textContent ?? null, conclusion: c.querySelector('.board-conclusion .board-text')?.textContent ?? null,
   agents: c.querySelector('.board-agents')?.textContent ?? null, star: Boolean(c.querySelector('.board-star')), since: c.querySelector('.board-since')?.textContent ?? null,
 }))`;
 
@@ -115,7 +115,7 @@ const DOCK = `(() => {
   const rows = buttons.every((e) => Math.abs(mid(e) - mid(buttons[0])) < 4) ? 1 : 2;
   const out = buttons.filter((e) => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > Math.min(box.right, window.innerWidth) + 1; }).map((e) => e.id);
   const icons = dock.classList.contains('fit-icons');
-  const tips = [...dock.querySelectorAll('.dock-button')].map((b) => ({ label: b.textContent, title: b.title }));
+  const tips = [...dock.querySelectorAll('.dock-button')].map((b) => ({ label: b.querySelector('.dock-label').textContent, title: b.title })); // the label, not Board's waiting badge
   return { rows, out, inner: window.innerWidth, buttons: buttons.map((e) => e.id), icons, tips };
 })()`;
 
@@ -167,7 +167,7 @@ export async function sessionsBoardCheck(kit: Kit, { win, openTab, sessions }: P
   const restoreActivity = keepActivity();
   const startTabs: string[] = await js('PastelTerm.tabs.ids()');
   const startActive: string | null = await js('PastelTerm.tabs.active()?.id ?? null');
-  const cards = async (): Promise<{ id: string; tab: string | null; status: string; word: string | null; name: string | null; place: string | null; placeGap: number | null; headline: string | null; doing: string | null; recommend: string | null; next: string | null; conclusion: string | null; agents: string | null; star: boolean; since: string | null }[]> => js(CARDS);
+  const cards = async (): Promise<{ id: string; tab: string | null; status: string; word: string | null; name: string | null; place: string | null; placeGap: number | null; headline: string | null; doing: string | null; recommend: string | null; next: string | null; move: string | null; conclusion: string | null; agents: string | null; star: boolean; since: string | null }[]> => js(CARDS);
   const boardOpen = (): Promise<boolean> => js("PastelTerm.overlays.current() === 'board'");
   const mine = <T extends { id: string }>(list: T[]): T[] => list.filter((c) => ALL.some((f) => f.id === c.id));
   const cardOf = async (f: Fixture) => (await cards()).find((c) => c.id === f.id);
@@ -244,7 +244,8 @@ export async function sessionsBoardCheck(kit: Kit, { win, openTab, sessions }: P
     const want = [...ALL].sort((a, b) => a.minutesAgo - b.minutesAgo).map((f) => f.id); // one repo per fixture, so group order is card order
     const ordered = await waitFor(async () => {
       const got = await cards();
-      return JSON.stringify(mine(got).map((c) => c.id)) === JSON.stringify(want) && got.find((c) => c.id === ELSEWHERE_BUSY.id)?.next && got.find((c) => c.id === ELSEWHERE_IDLE.id)?.agents ? got : null;
+      // The permission prompt reaches the card through main's lane a tick after the cards: wait for it too.
+      return JSON.stringify(mine(got).map((c) => c.id)) === JSON.stringify(want) && got.find((c) => c.id === ELSEWHERE_BUSY.id)?.next && got.find((c) => c.id === ELSEWHERE_IDLE.id)?.agents && got.find((c) => c.id === WAIT.id)?.status === 'waiting' ? got : null;
     }, 12000);
     const all = ordered ?? await cards();
     const liveTabs: string[] = await js("PastelTerm.tabs.ids().map((t) => PastelTerm.tabs.get(t).update).filter((u) => u?.state === 'live' && u.sessionId).map((u) => u.sessionId)");
@@ -267,7 +268,8 @@ export async function sessionsBoardCheck(kit: Kit, { win, openTab, sessions }: P
 
     // 4 Card content: name, repo · branch, headline cut to 2 lines, Doing / Recommend / Next, Conclusion, agents, star, idle time.
     const by = (f: Fixture) => all.find((c) => c.id === f.id);
-    check(by(WAIT)?.doing === 'comparing two table layouts' && by(WAIT)?.recommend === 'keep one table per country' && by(WAIT)?.next === 'run the migration once you pick', `Doing / Recommend / Next on the waiting card: ${JSON.stringify(by(WAIT))}`);
+    check(by(WAIT)?.doing === 'comparing two table layouts' && by(WAIT)?.recommend === 'keep one table per country' && by(WAIT)?.next === null && by(WAIT)?.move === 'Asking permission',
+      `Doing / Recommend on the waiting card, and one Your move: the permission beats the reply's Next: ${JSON.stringify(by(WAIT))}`);
     check(by(WORK)?.word === 'Working' && by(WORK)?.headline === 'Building the Sessions board.' && by(WORK)?.place === 'petal · sessions-board · this window', `working tab: headline and repo · branch: ${JSON.stringify(by(WORK))}`);
     check((by(WORK)?.placeGap ?? 0) >= 2, `a visible space before "· this window" (ui review #1): ${by(WORK)?.placeGap}px`);
     check(by(ELSEWHERE_BUSY)?.headline === 'The nightly job still reads the old price table.' && by(ELSEWHERE_BUSY)?.next === 'point it at prices_v2' && by(ELSEWHERE_BUSY)?.place === 'billing-service · stale-prices' && by(ELSEWHERE_BUSY)?.tab === null,
@@ -437,6 +439,25 @@ export async function sessionsBoardCheck(kit: Kit, { win, openTab, sessions }: P
     const LIVE_TABS = "PastelTerm.tabs.ids().map((t) => PastelTerm.tabs.get(t).update).filter((u) => u?.state === 'live' && u.sessionId).map((u) => u.sessionId)";
     const tabsLive: string[] = (await waitFor(async () => { const ids: string[] = await js(LIVE_TABS); return ids.length === liveTabs.length ? ids : null; }, 8000)) ?? await js(LIVE_TABS);
     const manyCount = new Set([...tabsLive, ...ALL.map((f) => f.id), ...many.map((s) => s.sessionId)]).size;
+    // Idle over 30 minutes with nothing next: folded into one "N idle · show" line; a lone card's repo shows no count.
+    await js('PastelTerm.sessionsBoard.setFoldIdle(true)');
+    const foldedLine = await waitFor(async () => (await js("document.querySelector('#board .board-folded')?.textContent ?? null")) as string | null, 8000);
+    const foldedCount = Number(/^(\d+) idle/.exec(foldedLine ?? '')?.[1] ?? 0);
+    const loneCounts = await js("[...document.querySelectorAll('#board .board-repo')].filter((r) => r.querySelectorAll('.board-card').length === 1 && r.querySelector('.board-repo-count')).length");
+    check(foldedCount >= many.length && (await cards()).length + foldedCount === manyCount && loneCounts === 0,
+      `idle sessions fold into one line, cards plus folded make every session, no count on a lone card's repo: ${JSON.stringify({ foldedLine, cards: (await cards()).length, manyCount, loneCounts })}`);
+    for (const width of [800, 1280]) {
+      check(await sizeTo(width), `${width}px window sized`);
+      for (const theme of ['paleSky', 'nightPastel']) {
+        applyTheme(theme, { persist: false });
+        await wait(250);
+        await js("document.querySelector('#board .board-folded')?.scrollIntoView({ block: 'center' })");
+        await capture(`sessions-board-folded-${theme === 'paleSky' ? 'light' : 'dark'}-${width}`);
+      }
+    }
+    applyTheme('paleSky', { persist: false });
+    await js("document.querySelector('#board .board-folded-show')?.click()");
+    await js('PastelTerm.sessionsBoard.setFoldIdle(false)'); // the rest of the step counts every card
     const grown = await waitFor(async () => ((await cards()).length === manyCount ? true : null), 8000);
     const ids = (await cards()).map((c) => c.id);
     check(grown && new Set(ids).size === ids.length, `one card per session, a doubly resumed one included: ${ids.length} cards, ${new Set(ids).size} distinct, ${manyCount} open (${tabsLive.length} live tabs)`);
@@ -459,7 +480,7 @@ export async function sessionsBoardCheck(kit: Kit, { win, openTab, sessions }: P
     check(pressed === 'true' && Math.abs(beside.board - beside.history) < 2 && beside.after, `Board opens the board, pressed, on History's row: ${JSON.stringify({ pressed, ...beside })}`);
     // Each dock button: one hidden line icon before its label, and the label alone is its accessible name.
     const icons = await js("[...document.querySelectorAll('#sessions-dock .dock-button')].map((b) => ({ id: b.id, svgs: b.querySelectorAll(':scope > svg[aria-hidden=\"true\"]').length, first: b.firstElementChild?.tagName, named: !b.hasAttribute('aria-label') && !b.hasAttribute('aria-labelledby'), label: [...b.childNodes].filter((n) => !n.classList?.contains('dock-badge')).map((n) => n.textContent).join('') }))"); // the Board count pill is not part of the label
-    const DOCK_LABELS = ['Customize', 'Library', 'Testing', 'History', 'Board', 'Add Session']; // Waiting folded into Board (#752)
+    const DOCK_LABELS = ['Customize', 'Library', 'Research', 'Testing', 'History', 'Board', 'Add Session']; // Waiting folded into Board (#752); Research joins after Library
     check(icons.length === DOCK_LABELS.length && icons.every((b: { svgs: number; first: string; named: boolean; label: string }, i: number) => b.svgs === 1 && b.first === 'svg' && b.named && b.label === DOCK_LABELS[i]),
       `every dock button has one icon and its label as its name: ${JSON.stringify(icons)}`);
     for (const width of WIDTHS) {

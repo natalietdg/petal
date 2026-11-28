@@ -79,7 +79,7 @@ const MEASURE = `(() => {
       share: r(th.getBoundingClientRect().width / tb.width),
       maxLines: Math.max(...[...t.querySelectorAll('tbody tr')].map((row) => lineCount(row.cells[i]))),
     }));
-    const caption = t.nextElementSibling;
+    const caption = (t.parentElement?.classList.contains('table-scroll') ? t.parentElement : t).nextElementSibling; // past the scroll box markdown.ts wraps it in
     const isCaption = caption && caption.matches('p') && caption.children.length === 1 && caption.firstElementChild.tagName === 'EM';
     return {
       index,

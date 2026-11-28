@@ -21,6 +21,16 @@ describe('the bug queue', () => {
     expect(step.moves.map((m) => [m.from, m.to])).toEqual([[null, 'open'], ['open', 'fixing']]);
   });
 
+  it('a bug whose test the tester is still writing this turn waits; the next one goes instead, and it follows once written', () => {
+    const lines = bugs('- [fail] first · test: src/cart.test.ts::rounds · round 1\n- [fail] second · test: src/tax.test.ts::adds · round 1');
+    const waiting = stepQueue([], facts({ bugs: lines, testerEditing: ['src/cart.test.ts'] }), words);
+    expect(waiting.queue.map((b) => [b.key, b.state])).toEqual([['first', 'open'], ['second', 'fixing']]);
+    const alone = stepQueue([], facts({ bugs: bugs('- [fail] first · test: src/cart.test.ts::rounds · round 1'), testerEditing: ['src/cart.test.ts'] }), words);
+    expect(alone.send).toEqual([]);
+    const written = stepQueue(alone.queue, facts({ bugs: bugs('- [fail] first · test: src/cart.test.ts::rounds · round 1'), testerEditing: [], now: 200 }), words);
+    expect(written.queue[0].state).toBe('fixing');
+  });
+
   it('the fixer takes one bug at a time, oldest first; the tester keeps filing meanwhile', () => {
     let queue: QueuedBug[] = stepQueue([], facts({ bugs: bugs('- [fail] first · round 1') }), words).queue;
     const second = stepQueue(queue, facts({ bugs: bugs('- [fail] first · round 1\n- [fail] second · round 1'), fixerBusy: false, now: 200 }), words);

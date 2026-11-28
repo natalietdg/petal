@@ -10,6 +10,7 @@ import * as slashMenu from './slash-menu';
 import { hooks, type Session } from './history-state';
 import { parsePermissionPrompt, parseQuestionPicker } from '../shared/prompt-answer';
 import * as codeReviewTab from './code-review-tab';
+import * as decisions from './decisions';
 import type { TurnMatch } from './code-review-tab';
 import type { ReviewSource } from '../shared/code-review';
 import type { Tab } from './tabs';
@@ -100,7 +101,7 @@ export function paintStatus(box: HTMLElement, session: Session): void {
     const button = el('button', 'flow-button', `${option.number}. ${option.label}`);
     button.type = 'button';
     button.addEventListener('click', () => {
-      window.pastel.answerPrompt(tab.id, { kind: 'permission', option: option.number });
+      decisions.answerPermission(tab.id, permission, option);
       status.replaceChildren(el('span', '', 'Sent · waiting for Claude'));
     });
     status.append(button);

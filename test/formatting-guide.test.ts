@@ -18,6 +18,13 @@ const NOT_A_SHAPE: Record<string, string> = {
   'headline-long': 'automatic size step of the headline',
   'headline-very-long': 'automatic size step of the headline',
   'done': 'set when a step is ticked; the snapshot ticks one',
+  'answer-fold': 'Just the answer (a reader toggle, off by default): the reply folds to its answer',
+  'answer-open': 'Just the answer: she opened this reply in full',
+  'answer-part': 'Just the answer: a block that stays shown',
+  'answer-more-bar': "Just the answer's fold control, not something Claude writes",
+  'answer-more': "Just the answer's fold button",
+  'answer-missing': 'Just the answer: a quiet note when the opening is a recap, not a markdown shape',
+  'table-scroll': 'layout wrapper round every table, so a wide one scrolls in its box; the table row covers the shape',
 };
 
 const quoted = (text: string): string[] => [...text.matchAll(/['`]([^'`]*)['`]/g)].map((m) => m[1] ?? '');

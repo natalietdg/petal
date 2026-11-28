@@ -90,7 +90,8 @@ const OVERFLOW = `(() => {
 
 const bufferText = (id: string): string => `(() => {
   const b = PastelTerm.tabs.get(${JSON.stringify(id)}).term.buffer.active;
-  return Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)).join('\\n');
+  // A wrapped row continues the one above, so a long line reads whole.
+  return Array.from({ length: b.length }, (_, i) => (i && b.getLine(i).isWrapped ? '' : '\\n') + b.getLine(i).translateToString(true)).join('');
 })()`;
 
 // A stand-in ~/.claude a reader would open: a live session file, a log, settings, a style, CLAUDE.md.
@@ -211,7 +212,7 @@ export async function getStartedCheck(kit: Kit, { win, activeSession }: { win: B
   const plainId = plain?.tabs[1];
   const plainBuffer = plainId ? await js(bufferText(plainId)) : '';
   check(plainId && claudeStarts.length === startsBefore && !plainBuffer.includes('petal-start-claude') && plainBuffer.includes('petal-enter-folder') && plain.open === null,
-    `Add Session without Claude Code only enters the folder, no claude typed: ${JSON.stringify({ tabs: plain?.tabs, starts: claudeStarts.length - startsBefore, open: plain?.open })}`);
+    `Add Session without Claude Code only enters the folder, no claude typed: ${JSON.stringify({ tabs: plain?.tabs, starts: claudeStarts.length - startsBefore, open: plain?.open, tail: plainBuffer.trim().split('\n').slice(-3) })}`);
   if (plainId) await js(`PastelTerm.tabs.requestClose(${JSON.stringify(plainId)})`);
   await until((s) => s.tabs.length === 1);
   configStore.save({ getStarted: { done: [] } }); // the extra tab ticked Add Session; a fresh install hasn't
@@ -233,7 +234,7 @@ export async function getStartedCheck(kit: Kit, { win, activeSession }: { win: B
     pane.scrollTop = 0;
     return r;
   })()`);
-  check(bottom.gap >= 16 && bottom.intro.startsWith('Four steps from installing Claude Code'), `one-line intro; scrolled down, the last step clears the footer: ${JSON.stringify(bottom)}`);
+  check(bottom.gap >= 16 && bottom.intro.startsWith('From installing Claude Code to your first reply'), `one-line intro; scrolled down, the last step clears the footer: ${JSON.stringify(bottom)}`);
   // History's Send is drawn off-screen here: it must match the reader's Send; Close is the quiet outline.
   const looks = await js(`(() => {
     const look = (b) => { const s = getComputedStyle(b); return [s.backgroundColor, s.color, s.borderRadius, s.fontWeight].join(' '); };

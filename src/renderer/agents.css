@@ -52,6 +52,15 @@
 .agents-menu-row:hover, .agents-menu-row:focus-visible { background: var(--code-bg); outline: none; }
 .agents-menu-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .agents-menu-time { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A subagent's own subagents sit under it, indented a step per level with a hairline back to the parent. */
+.agents-menu-child { padding-left: calc(10px + var(--agent-depth, 1) * 16px); background-image: linear-gradient(var(--rule), var(--rule)); background-size: 1px 100%; background-position: calc(var(--agent-depth, 1) * 16px - 2px) 0; background-repeat: no-repeat; }
+/* Agent panel: Read report swaps the timeline for the agent's final message, rendered like a reply. */
+.agent-panel-actions { display: flex; align-items: center; gap: 10px; }
+.agent-panel-report { min-height: 24px; padding: 0 2px; border: 0; background: none; color: var(--muted); font: 600 13px var(--ui-font); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.agent-panel-report:hover { color: var(--reader-fg); }
+.agent-panel-report:focus-visible { outline: 2px solid var(--next-ink); outline-offset: 2px; }
+.agent-panel-report[hidden] { display: none; }
+.agent-report-page { padding: 4px 0 24px; }
 .agents-menu-empty, .agents-menu-more { margin: 0; padding: 8px 10px; color: var(--muted); }
 /* Status dots in the theme's own quiet inks: running, stalled, done. */
 .agents-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }

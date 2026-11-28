@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { activeSubagentFiles, activeSubagents, FALLBACK_TASK, snapshot, SUBAGENT_WINDOW_MS, subagentTask } from '../src/main/sessions-monitor';
-import { agentsBadgeText, agentsChipText, sessionsPillText } from '../src/shared/ipc';
+import { agentsBadgeText, agentsChipText, sessionsPillText, sessionsPillTitle } from '../src/shared/ipc';
 import type { SessionFile } from '../src/main/claude-session';
 import type { TranscriptEntry } from '../src/main/transcript-entry';
 import { allowClaudeFolder, removeTempDirs, tempDir, writeJsonl } from './helpers';
@@ -95,11 +95,18 @@ describe('active subagents', () => {
 });
 
 describe('pill text', () => {
-  it('appends agents only when some are active', () => {
-    expect(sessionsPillText({ busy: 1, total: 5, agents: 3 })).toBe('Sessions · 1 busy · 5 open · 3 agents');
-    expect(sessionsPillText({ busy: 0, total: 2, agents: 1 })).toBe('Sessions · 2 open · 1 agent');
-    expect(sessionsPillText({ busy: 0, total: 0, agents: 0 })).toBe('No sessions yet');
-    expect(sessionsPillText({ busy: 2, total: 4, agents: 0 })).toBe('Sessions · 2 busy · 4 open');
+  it('shows only waiting and busy, leaving out the zero parts', () => {
+    expect(sessionsPillText({ busy: 1, total: 5 })).toBe('1 busy');
+    expect(sessionsPillText({ busy: 0, total: 2 })).toBe('Sessions');
+    expect(sessionsPillText({ busy: 0, total: 0 })).toBe('No sessions yet');
+    expect(sessionsPillText({ busy: 2, total: 4, waiting: 1 })).toBe('1 waiting · 2 busy');
+    expect(sessionsPillText({ busy: 0, total: 1, waiting: 1 })).toBe('1 waiting');
+  });
+
+  it('moves open, agents and the cap to the hover', () => {
+    expect(sessionsPillTitle({ total: 5, agents: 3 }, 8)).toBe('5 running on this Mac · 3 agents · cap 8');
+    expect(sessionsPillTitle({ total: 1, agents: 0 }, 6)).toBe('1 running on this Mac · cap 6');
+    expect(sessionsPillTitle({ total: 0, agents: 0 }, 6)).toBe('');
   });
 
   it('badge pluralises', () => {

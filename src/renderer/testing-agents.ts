@@ -47,6 +47,7 @@ export function createAgents(ctx: AgentContext) {
     testerReplies: () => shown.repliesOf(shown.shownLoop(), 'tester'),
     draft: draft.draft, awaiting: shown.awaiting, editScenarios: draft.editScenarios, approveScenarios: draft.approveScenarios,
     testerNote: (): string => notes.tester ?? '',
+    laneNote: (role: 'tester' | 'fixer'): string => notes[role] ?? '',
     askAgain: draft.askAgain, askTester: run.askTester, checkDraft: draft.checkDraft, showTerminal: terminals.showTerminal, state: lanes.state,
   };
 }

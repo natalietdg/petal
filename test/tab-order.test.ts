@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cycleTarget, neighbourOf, stripOrder } from '../src/renderer/tab-order';
+import { cycleTarget, neighbourOf, nthTab, stripOrder } from '../src/renderer/tab-order';
 
 describe('tab bar order skips agent terminals', () => {
   it('leaves agent tabs out, keeping the rest in creation order', () => {
@@ -29,5 +29,14 @@ describe('tab bar order skips agent terminals', () => {
     expect(neighbourOf(order, 't2')).toBe('t1');
     expect(neighbourOf(['t1'], 't1')).toBeNull();
     expect(neighbourOf(order, 'm1')).toBeNull();
+  });
+
+  it('⌘1–8 jump to that tab in bar order, ⌘9 (-1) to the last, past the end to nothing', () => {
+    const order = stripOrder(['t1', 'm1', 't2', 't3'], new Set(['m1']));
+    expect(nthTab(order, 0)).toBe('t1');
+    expect(nthTab(order, 1)).toBe('t2');
+    expect(nthTab(order, -1)).toBe('t3');
+    expect(nthTab(order, 5)).toBeNull();
+    expect(nthTab([], -1)).toBeNull();
   });
 });

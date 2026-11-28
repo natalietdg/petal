@@ -1,0 +1,31 @@
+name: Petal test guard
+description: Fails a pull request that deletes, skips or weakens a test, or loosens runner config. Uses the rules of Petal's test lock.
+inputs:
+  base:
+    description: Ref to compare against. Empty means the pull request's base branch.
+    required: false
+    default: ''
+  head:
+    description: Ref to check.
+    required: false
+    default: HEAD
+  junit:
+    description: Path for a JUnit report of the check. Empty writes none.
+    required: false
+    default: petal-test-guard.junit.xml
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Compare tests with the base branch
+      shell: bash
+      env:
+        GUARD: ${{ github.action_path }}/../../../scripts/petal-test-guard.mjs
+        BASE: ${{ inputs.base || format('origin/{0}', github.base_ref) }}
+        HEAD_REF: ${{ inputs.head }}
+        JUNIT: ${{ inputs.junit }}
+      run: |
+        if [ -n "$JUNIT" ]; then node --no-warnings "$GUARD" --base "$BASE" --head "$HEAD_REF" --junit > "$JUNIT" || true; fi
+        node --no-warnings "$GUARD" --base "$BASE" --head "$HEAD_REF"

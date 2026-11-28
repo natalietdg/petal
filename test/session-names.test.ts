@@ -19,7 +19,7 @@ const record = (extra: Partial<SessionRecord> = {}): SessionRecord => ({
   sessionId: 's1', file: '/x/s1.jsonl', cwd: '/work/acme', title: 'fix the build', firstAiTitle: null, customTitle: null,
   firstPrompt: 'fix the build', lastAt: LATER, messages: 6, messagesExact: true, prompts: 3, ...extra,
 });
-const listed = (extra: Partial<SessionRecord>): ListedSession => ({ ...record(extra), shortCwd: '/work/acme', live: false });
+const listed = (extra: Partial<SessionRecord>): ListedSession => ({ ...record(extra), shortCwd: '/work/acme', live: false, repo: extra.repo ?? null, branch: extra.branch ?? null });
 const name = (rec: SessionRecord | null, organizerTitle: string | null = null) => titles.nameFor(rec?.sessionId ?? 's1', { record: rec, organizerTitle, cwd: '/work/acme' });
 
 beforeEach(async () => {

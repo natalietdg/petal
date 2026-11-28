@@ -4,6 +4,7 @@
 import { el, isIpcError } from './dom';
 import { functionCard, reasoningList, skippedLine } from './code-review-cards';
 import * as explainButton from './code-review-explain';
+import * as replyFiles from './reply-files';
 import { reviewGroups, sourceKey, type ReviewGroup, type TurnMatch } from './code-review-groups';
 import type { ExplainTarget, ReviewSource, SessionSummary, TurnReview } from '../shared/code-review';
 
@@ -114,6 +115,7 @@ function paint(mount: Mount): void {
   const count = groupsFor(mount).reduce((sum, g) => sum + g.functions, 0);
   const view = count ? shown.get(matchKey(mount)) ?? 'reply' : 'reply';
   for (const part of mount.parts) part.hidden = view === 'review';
+  replyFiles.paint(mount.host, mount.parts, mount.source, summaries.get(sourceKey(mount.source)), mount.match);
   if (!count) return;
   const first = mount.parts[0];
   mount.tabs = tabSwitch(mount, count, view);

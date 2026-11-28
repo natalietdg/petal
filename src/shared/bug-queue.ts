@@ -34,7 +34,14 @@ export interface QueueFacts {
   fixesDone: readonly { name: string; at: number }[]; // the fixer's "**Fix:** name · done" lines
   now: number;
   rerun?: (bug: QueuedBug) => RunResult; // a sent bug's test or stage in a run since it entered its state
+  testerEditing?: readonly string[]; // test files the testing agent is still writing this turn; their bugs wait
 }
+
+// The bug's test file is one the testing agent is mid-edit on, so the fixer would chase a test still being written.
+export const stillBeingWritten = (bug: Pick<QueuedBug, 'test'>, editing: readonly string[]): boolean => {
+  const file = bug.test?.split('::')[0]?.replace(/^\.\//, '');
+  return Boolean(file) && editing.some((e) => e === file || e.endsWith(`/${file}`) || (file as string).endsWith(`/${e}`));
+};
 
 export type QueueMessage = { to: 'tester' | 'fixer'; key: string; text: string };
 export interface QueueStep { queue: QueuedBug[]; send: QueueMessage[]; moves: { key: string; name: string; from: BugState | null; to: BugState }[] }
@@ -97,7 +104,7 @@ export function stepQueue(queue: readonly QueuedBug[], facts: QueueFacts, words:
     return b;
   });
   if (!facts.fixerBusy && !next.some((b) => b.state === 'fixing')) {
-    const oldest = next.filter((b) => b.state === 'open').sort((a, b) => a.since - b.since)[0];
+    const oldest = next.filter((b) => b.state === 'open' && !stillBeingWritten(b, facts.testerEditing ?? [])).sort((a, b) => a.since - b.since)[0];
     if (oldest) {
       const fixing = { ...move(oldest, 'fixing'), asked: true };
       next = next.map((b) => (b.key === oldest.key ? fixing : b));

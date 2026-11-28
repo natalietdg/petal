@@ -28,12 +28,17 @@ function rowButton(row: MenuRow): HTMLButtonElement {
   button.setAttribute('role', 'menuitem');
   button.dataset.agentId = row.id;
   button.dataset.status = row.status;
-  button.setAttribute('aria-label', `${row.task}, ${row.status}, ${row.time}`);
+  const launched = row.depth ? ', launched by the agent above' : '';
+  button.setAttribute('aria-label', [`${row.task}, ${row.status}, ${row.time}`, row.tokens].filter(Boolean).join(', ') + launched);
+  if (row.depth) {
+    button.classList.add('agents-menu-child');
+    button.style.setProperty('--agent-depth', String(Math.min(row.depth, 4))); // deeper still reads, just no wider
+  }
   const dot = el('span', `agents-dot ${row.status}`);
   dot.title = row.status;
   const task = el('span', 'agents-menu-task', row.task);
   if (row.headless) task.append(' ', el('span', 'agent-headless', 'headless')); // inside the task cell: the row is a 3-column grid
-  button.append(dot, task, el('span', 'agents-menu-time', row.time));
+  button.append(dot, task, el('span', 'agents-menu-time', row.tokens ? `${row.time} · ${row.tokens}` : row.time));
   button.tabIndex = -1;
   button.addEventListener('click', () => pick(row.id));
   return button;

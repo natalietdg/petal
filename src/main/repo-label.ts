@@ -27,19 +27,24 @@ const repoNameOf = (dir: string, gitDir: string): string =>
   LINKED_WORKTREE.test(gitDir) ? path.basename(path.dirname(path.dirname(path.dirname(path.resolve(gitDir))))) : path.basename(dir);
 
 // Walks up from cwd to the git toplevel; outside git it is just the folder's name.
-export function repoLabel(cwd: string | null | undefined): string | null {
-  if (!cwd) return null;
+function repoAt(cwd: string): { name: string; gitDir: string | null } {
   const start = path.resolve(cwd);
   for (let dir = start; ; dir = path.dirname(dir)) {
     const gitDir = gitDirAt(dir);
-    if (gitDir) {
-      const branch = branchFromHead(readHead(gitDir));
-      const name = repoNameOf(dir, gitDir);
-      return branch ? `${name} · ${branch}` : name;
-    }
-    if (path.dirname(dir) === dir) return path.basename(start) || start;
+    if (gitDir) return { name: repoNameOf(dir, gitDir), gitDir };
+    if (path.dirname(dir) === dir) return { name: path.basename(start) || start, gitDir: null };
   }
 }
+
+export function repoLabel(cwd: string | null | undefined): string | null {
+  if (!cwd) return null;
+  const { name, gitDir } = repoAt(cwd);
+  const branch = gitDir ? branchFromHead(readHead(gitDir)) : null;
+  return branch ? `${name} · ${branch}` : name;
+}
+
+// The repo's name alone (a linked worktree counts as its main repo); the folder's name outside git.
+export const repoName = (cwd: string | null | undefined): string | null => (cwd ? repoAt(cwd).name : null);
 
 // The git toplevel at or above cwd (a worktree's own folder), or null outside git.
 export function repoRoot(cwd: string | null | undefined): string | null {
@@ -48,6 +53,19 @@ export function repoRoot(cwd: string | null | undefined): string | null {
     if (gitDirAt(dir)) return dir;
     if (path.dirname(dir) === dir) return null;
   }
+}
+
+// The main checkout cwd belongs to: a linked worktree's git dir names it in `commondir`. Worktrees of one repo share it.
+export function mainRepoRoot(cwd: string | null | undefined): string | null {
+  const root = repoRoot(cwd);
+  const gitDir = root ? gitDirAt(root) : null;
+  if (!root || !gitDir) return null;
+  let main = root;
+  try {
+    const common = path.resolve(gitDir, fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim());
+    if (path.basename(common) === '.git') main = path.dirname(common); // a bare repo's worktrees keep their own folder
+  } catch { /* no commondir: a plain checkout */ }
+  try { return fs.realpathSync(main); } catch { return main; }
 }
 
 // The branch checked out at cwd's repo, or null outside git (or on an unreadable HEAD).

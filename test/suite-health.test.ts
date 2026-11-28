@@ -50,6 +50,18 @@ describe('flaky', () => {
     expect(health.flaky.map((t) => t.name)).toEqual(['client > retries a 503']);
     expect(health.flaky[0]).toMatchObject({ passes: 12, fails: 1 });
   });
+  it('with commits: a pass and a fail on the same clean commit, however far apart; never across commits or dirty runs', () => {
+    const on = (status: TestStatus, at: number, sha: string, clean = true) => ({ status, at, durationMs: null, sha, clean });
+    expect(isFlaky([on('passed', 0, 'a'), on('failed', 5 * HOUR, 'a')])).toBe(true);
+    expect(isFlaky([on('passed', 0, 'a'), on('failed', MIN, 'b')])).toBe(false); // a new commit broke it
+    expect(isFlaky([on('passed', 0, 'a', false), on('failed', MIN, 'a', false)])).toBe(false); // edits in between
+    expect(isFlaky([on('passed', 0, 'a'), on('failed', MIN, 'b'), on('passed', 2 * MIN, 'c'), on('failed', 3 * MIN, 'd')])).toBe(false); // flips across commits are not the time rule's
+    expect(isFlaky([{ status: 'flaky', at: 0, durationMs: null }])).toBe(true); // Playwright passed it on a retry
+  });
+  it('lists a Playwright flaky test, its retry pass counted as a pass', () => {
+    const flaky = run(0, [test('e2e/a.spec.ts', 'a > logs in', 'flaky')], 'playwright');
+    expect(suiteHealth({ runs: [flaky] }).flaky).toMatchObject([{ name: 'a > logs in', passes: 1, fails: 0 }]);
+  });
 });
 
 describe('never failing, slowest, duplicates', () => {

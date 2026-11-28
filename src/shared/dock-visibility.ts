@@ -1,20 +1,26 @@
 // Which optional dock buttons show. A button whose view is open always stays, so she is never stranded in it.
-export const MIN_SESSIONS = 2; // Testing and @mentions need a second session to be useful
+export const MIN_SESSIONS = 2; // @mentions need a second session to be useful
 
 export interface DockFacts {
   sessions: number; // tabs open in this window
   libraryOn: boolean;
   hasSuite: boolean | null; // null: not known yet
+  hasResearch: boolean; // the research folder holds at least one persona
+  readerFirst: boolean; // Customize › Look › Reader-first
 }
 
-export type OptionalButton = 'board-button' | 'testing-button' | 'library-button';
-export const OPTIONAL_BUTTONS: readonly OptionalButton[] = ['board-button', 'testing-button', 'library-button'];
+export type OptionalButton = 'board-button' | 'testing-button' | 'library-button' | 'research-button';
+export const OPTIONAL_BUTTONS: readonly OptionalButton[] = ['board-button', 'testing-button', 'library-button', 'research-button'];
+// Reader-first hides these until switched back; Factory has no dock button (it lives in Customize, behind Advanced).
+export const READER_FIRST_HIDES: readonly OptionalButton[] = ['testing-button', 'library-button', 'research-button'];
 
-// Library once it is turned on or has notes; Testing once a repo has a suite (2+ sessions until that is known); Board always.
+// Library once it is turned on or has notes; Testing only once a repo has a suite, never while unknown; Research once a persona exists; Board always.
 export function buttonShown(id: OptionalButton, facts: DockFacts, pressed: boolean): boolean {
   if (pressed) return true;
+  if (facts.readerFirst && READER_FIRST_HIDES.includes(id)) return false;
   if (id === 'library-button') return facts.libraryOn;
-  if (id === 'testing-button') return facts.hasSuite ?? facts.sessions >= MIN_SESSIONS;
+  if (id === 'testing-button') return facts.hasSuite === true;
+  if (id === 'research-button') return facts.hasResearch;
   return true;
 }
 
